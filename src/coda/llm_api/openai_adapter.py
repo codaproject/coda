@@ -14,7 +14,7 @@ import logging
 from typing import Dict, Any, Optional
 
 try:
-    from openai import OpenAI
+    from openai import BadRequestError, OpenAI
 except ImportError:
     OpenAI = None
 
@@ -22,6 +22,9 @@ from coda.config import settings
 from .client import LLMClient, chat_messages
 
 logger = logging.getLogger(__name__)
+
+# Models seen to accept only their default temperature
+DEFAULT_TEMPERATURE_ONLY = set()
 
 
 class OpenAIAdapter(LLMClient):
@@ -80,6 +83,21 @@ class OpenAIAdapter(LLMClient):
         self.model = model
         self.base_url = base_url
 
+    def _create(self, create, **kwargs):
+        """Call an API create method, dropping temperature if it's rejected."""
+        if self.model in DEFAULT_TEMPERATURE_ONLY:
+            kwargs.pop("temperature", None)
+        try:
+            return create(**kwargs)
+        except BadRequestError as e:
+            if "temperature" not in kwargs or \
+                    (e.body or {}).get("param") != "temperature":
+                raise
+            logger.info("%s accepts only its default temperature", self.model)
+            DEFAULT_TEMPERATURE_ONLY.add(self.model)
+            kwargs.pop("temperature")
+            return create(**kwargs)
+
     def call(self, user_prompt: str, temperature: float = 0.0,
              system_prompt: Optional[str] = None) -> str:
         """Make an OpenAI API call without schema constraints.
@@ -107,7 +125,8 @@ class OpenAIAdapter(LLMClient):
 
         for attempt in range(3):  # Default max_retries
             try:
-                response = self.client.chat.completions.create(
+                response = self._create(
+                    self.client.chat.completions.create,
                     model=self.model,
                     messages=chat_messages(user_prompt, system_prompt),
                     temperature=temperature,
@@ -234,7 +253,8 @@ class OpenAIResponsesAdapter(OpenAIAdapter):
 
     def _structured_request(self, system_prompt, user_prompt, schema,
                             schema_name, temperature):
-        response = self.client.responses.create(
+        response = self._create(
+            self.client.responses.create,
             model=self.model,
             input=[
                 {"role": "system", "content": system_prompt},
@@ -264,7 +284,8 @@ class OpenAIChatAdapter(OpenAIAdapter):
 
     def _structured_request(self, system_prompt, user_prompt, schema,
                             schema_name, temperature):
-        response = self.client.chat.completions.create(
+        response = self._create(
+            self.client.chat.completions.create,
             model=self.model,
             messages=[
                 {"role": "system", "content": system_prompt},
