@@ -205,6 +205,10 @@ translate:
   backend: madlad
   # Model for backends that offer a choice; empty uses the backend's default.
   model: ""
+  # LLM the llm backend translates with. Empty provider uses inference.llm.
+  llm:
+    provider: ""          # alternatives: openai | ollama
+    model: ""
 
 dialogue:
   # App/server speech-to-text backend.

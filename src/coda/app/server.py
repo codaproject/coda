@@ -118,8 +118,10 @@ current_transcriber_model = settings.dialogue.transcriber_model \
 if settings.dialogue.language_transcribers:
     current_transcriber_backend, current_transcriber_model = \
         language_transcriber_with_model(current_language)
-current_llm_provider = settings.inference.llm.provider
-current_llm_model = settings.inference.llm.model
+translation_llm = settings.translate.llm if settings.translate.llm.provider \
+    else settings.inference.llm
+current_llm_provider = translation_llm.provider
+current_llm_model = translation_llm.model
 current_grounder = settings.grounder.type
 # RAG grounder settings, applied to the grounder via RagGrounder.update_config
 rag_config = {

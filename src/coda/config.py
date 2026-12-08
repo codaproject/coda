@@ -98,6 +98,7 @@ settings = Dynaconf(
                   is_in=["champs_prompted", "champs_finetuned"]),
         Validator("inference.llm.provider", "grounder.rag.llm.provider",
                   is_in=["openai", "ollama"]),
+        Validator("translate.llm.provider", is_in=["", "openai", "ollama"]),
         Validator("inference.question_style", is_in=["default", "simplified"]),
         Validator("inference.champs_prompted.cohort",
                   is_in=["child", "adult"]),
