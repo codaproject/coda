@@ -170,7 +170,7 @@ The Compose path is env-driven. The main runtime variables are:
   `CODA_GROUNDER__RAG__RERANKER__ENABLED`
 - `CODA_DIALOGUE__TRANSCRIBER_BACKEND` selects the **app/server** speech-to-text
   backend (default `whisper-livekit`, a low-latency in-process streaming
-  backend; alternatives `faster-whisper`, `whisper`, `speechmatics`,
+  backend; alternatives `faster-whisper`, `whisper`, `speechmatics`, `openai`,
   `indic-conformer`). Transcription uses the `small` model by default, and the
   app image pre-downloads the faster-whisper `small` model, which
   `whisper-livekit` reuses. The `coda` CLI is batch-oriented and defaults to
@@ -178,8 +178,8 @@ The Compose path is env-driven. The main runtime variables are:
   with `--transcriber`.
 - `CODA_DIALOGUE__TRANSCRIBER_MODEL` picks the model the backend loads, unset
   means the backend's own default. Its meaning is backend-specific: a Whisper
-  size, a Speechmatics operating point, or an IndicConformer decoding strategy
-  (`ctc` or `rnnt`)
+  size, a Speechmatics operating point, an OpenAI model (`gpt-transcribe` or
+  `gpt-live-transcribe`), or an IndicConformer decoding strategy (`ctc` or `rnnt`)
 - `CODA_DIALOGUE__LANGUAGE` is the spoken language of the interview and
   `CODA_APP__UI_LANGUAGE` is the language the interface starts in (a browser
   that has already chosen one in Settings keeps its own choice)

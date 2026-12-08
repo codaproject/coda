@@ -4,6 +4,7 @@ A fake transcribe_file lets us exercise transcribe_audio without loading a
 real Whisper model or any network/grounder.
 """
 import asyncio
+import json
 import math
 import sys
 import time
@@ -23,7 +24,8 @@ from coda.dialogue import (
 from coda.dialogue.faster_whisper import FasterWhisperTranscriber
 from coda.dialogue.finetuned_whisper import decode_options
 from coda.dialogue.indic_conformer import IndicConformerTranscriber
-from coda.dialogue import whisper_livekit
+from coda.dialogue import openai_realtime, whisper_livekit
+from coda.dialogue.openai_realtime import LinearResampler, OpenAITranscriber
 from coda.dialogue.whisper_livekit import WhisperLiveKitTranscriber, \
     _events_from_response, _collapse_inner, _collapse_loops, _loop_span
 
@@ -320,3 +322,77 @@ def test_whisper_dtw_runs_in_one_thread_at_a_time(monkeypatch):
     with ThreadPoolExecutor(4) as pool:
         assert list(pool.map(timing.dtw_cpu, range(8))) == list(range(8))
     assert most[0] == 1
+
+
+def test_openai_backend_registered():
+    assert "openai" in TRANSCRIBER_BACKENDS
+
+
+def test_linear_resampler_is_continuous_across_frames():
+    x = (np.sin(np.arange(1000) / 7) * 10000).astype(np.int16)
+    whole = LinearResampler(16000, 24000)(x)
+    resample = LinearResampler(16000, 24000)
+    parts = [resample(f) for f in np.split(x, [333, 583])]
+    assert abs(len(whole) - 1500) <= 1
+    assert np.array_equal(np.concatenate(parts), whole)
+
+
+class FakeRealtime:
+    def __init__(self):
+        self.sent = []
+        self.events = asyncio.Queue()
+        self.events.put_nowait({"type": "session.updated"})
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+    async def send(self, msg):
+        msg = json.loads(msg)
+        self.sent.append(msg)
+        if msg["type"] != "input_audio_buffer.commit":
+            return
+        n = sum(m["type"] == msg["type"] for m in self.sent)
+        await self.events.put({"type": "input_audio_buffer.committed",
+                               "item_id": f"item{n}"})
+        if n == 2:
+            for i in (2, 1):
+                await self.events.put({"type": openai_realtime.COMPLETED,
+                                       "item_id": f"item{i}",
+                                       "transcript": f"turn {i}"})
+
+    async def close(self):
+        await self.events.put(None)
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        event = await self.events.get()
+        if event is None:
+            raise StopAsyncIteration
+        return json.dumps(event)
+
+
+async def test_openai_stream_commits_turns_in_order(monkeypatch):
+    fake = FakeRealtime()
+    monkeypatch.setattr(openai_realtime.websockets, "connect",
+                        lambda *args, **kwargs: fake)
+    speech = np.full(4000, 1000, np.int16).tobytes()
+    silence = np.zeros(4000, np.int16).tobytes()
+
+    async def audio():
+        for frame in [speech] * 2 + [silence] * 3 + [speech] * 2:
+            yield frame
+
+    transcriber = OpenAITranscriber(api_key="key")
+    events = [e async for e in transcriber.stream(audio(), language="ts")]
+    assert [e.text for e in events] == ["turn 1", "turn 2"]
+    transcription = fake.sent[0]["session"]["audio"]["input"]["transcription"]
+    assert "languages" not in transcription
+    assert "Tsonga" in transcription["prompt"]
+    appended = [m for m in fake.sent
+                if m["type"] == "input_audio_buffer.append"]
+    assert len(appended) == 7
