@@ -23,9 +23,9 @@ DEFAULT_CHUNK_DURATION = 3
 
 # Selectable transcription backends, chosen via dialogue.transcriber_backend
 # (see coda.config). whisper/faster-whisper are chunked;
-# whisper-livekit and speechmatics stream.
+# whisper-livekit, speechmatics and openai stream.
 TRANSCRIBER_BACKENDS = ("whisper", "faster-whisper", "speechmatics",
-                        "whisper-livekit", "indic-conformer")
+                        "openai", "whisper-livekit", "indic-conformer")
 
 
 def _load_backend_class(backend: str):
@@ -43,6 +43,9 @@ def _load_backend_class(backend: str):
     if backend == "speechmatics":
         from .speechmatics import SpeechmaticsTranscriber
         return SpeechmaticsTranscriber
+    if backend == "openai":
+        from .openai_realtime import OpenAITranscriber
+        return OpenAITranscriber
     if backend == "whisper-livekit":
         from .whisper_livekit import WhisperLiveKitTranscriber
         return WhisperLiveKitTranscriber

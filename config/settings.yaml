@@ -213,11 +213,11 @@ translate:
 dialogue:
   # App/server speech-to-text backend.
   # alternatives: whisper-livekit | faster-whisper | whisper | speechmatics |
-  #               indic-conformer
+  #               openai | indic-conformer
   transcriber_backend: whisper-livekit
   # Model the backend loads. Empty -> the backend's own default. The meaning is
-  # backend-specific: a whisper size, a speechmatics operating point, or an
-  # indic-conformer decoding strategy.
+  # backend-specific: a whisper size, a speechmatics operating point, an
+  # openai model, or an indic-conformer decoding strategy.
   transcriber_model: ""
   # Spoken language of the interview.
   language: en
