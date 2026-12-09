@@ -13,6 +13,11 @@ logger = logging.getLogger(__name__)
 # translating and rejoined afterwards.
 SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
 
+# NLLB loops on noisy, unpunctuated transcripts (e.g. Xitsonga). The penalty
+# prevents loops; the length cap cuts short any that get through.
+REPETITION_PENALTY = 1.2
+MAX_LENGTH_RATIO = 1.5
+
 
 @lru_cache(maxsize=1)
 def _load(repo, device, compute_type):
@@ -112,7 +117,10 @@ class CTranslate2Translator(Translator):
         tokens = [tokenizer.convert_ids_to_tokens(tokenizer.encode(s))
                   for s in sentences]
         results = translator.translate_batch(
-            tokens, target_prefix=[[self.TARGET_LANGUAGE]] * len(tokens))
+            tokens, target_prefix=[[self.TARGET_LANGUAGE]] * len(tokens),
+            repetition_penalty=REPETITION_PENALTY,
+            max_decoding_length=int(
+                MAX_LENGTH_RATIO * max(len(t) for t in tokens)) + 10)
         return " ".join(
             tokenizer.decode(tokenizer.convert_tokens_to_ids(r.hypotheses[0][1:]))
             for r in results)
