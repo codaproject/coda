@@ -97,6 +97,15 @@ VIRTUAL_ENV=.venv-omni uv pip install omnilingual-asr pyarrow==20.0.0 torchaudio
 PYTHONPATH="$PYTHONPATH:benchmarks/lang_support" .venv-omni/bin/python benchmarks/lang_support/run_benchmark.py --language tw --device mps omniasr-llm-300m
 ```
 
+The Qwen3-ASR engines need the `qwen-asr` package, which pins its own
+transformers version:
+
+```bash
+uv venv .venv-qwen --python 3.12
+VIRTUAL_ENV=.venv-qwen uv pip install qwen-asr
+PYTHONPATH="$PYTHONPATH:benchmarks/lang_support" .venv-qwen/bin/python benchmarks/lang_support/run_benchmark.py --language tw --device mps qwen3-asr-asante-twi
+```
+
 Results under `results/<language>/` were produced in one pass by the current
 pipeline, scoring both languages over the same seven cases. Each file records the
 host hardware, the faster-whisper compute type, and any clips that failed.
