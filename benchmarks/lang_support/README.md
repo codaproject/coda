@@ -2,8 +2,9 @@
 
 Datasets are keyed by `bn` for Bengali, `pt_br` for Brazilian Portuguese,
 `ts` for Tsonga, the language also known as Shangaan, `zu` for Zulu, `st` for
-Sesotho, and `syl` for Sylheti. Each contains the same seven recorded COD case
-narratives. Bengali has two independent recording sets of them.
+Sesotho, `syl` for Sylheti, and `tw` for Twi. Each contains the same seven
+recorded COD case narratives. Bengali has two independent recording sets of
+them.
 
 ```
 lang_support/
@@ -32,6 +33,10 @@ lang_support/
     syl/
       audio/
       originals/
+    tw/
+      audio/
+      references/     # built from the supplied narratives
+      originals/      # supplied archives and narratives; local, ignored by Git
   languages/          # adapters for supplied filenames and JSON quirks
   results/
     bn/               # existing results; local, ignored by Git
@@ -59,6 +64,10 @@ translation than the reference and are left unscored (Zulu `lri_1`).
 words before the first reference word are not counted (Zulu `lri_2`,
 `diarrhea_1`). After changing references or these markers, rescore saved
 transcripts with `run_benchmark.py --language <tag> --rescore`.
+The Twi references are built from the supplied `.docx` narratives, text
+unchanged, by `build_tw_references.py`; their `Iri_*` names are matched to the
+`lri_*` recordings. Twi scoring drops tone marks and zero-width spaces. Twi results were run with `--device mps`:
+PyTorch engines on the Apple GPU, faster-whisper engines on CPU.
 Duplicate cases, unmatched audio, conflicting references, or missing recordings
 produce explicit errors. Place the original recordings under the corresponding
 `audio/` directory before running; recordings are not committed to Git.
@@ -72,9 +81,20 @@ PYTHONPATH="$PYTHONPATH:benchmarks/lang_support" python benchmarks/lang_support/
 PYTHONPATH="$PYTHONPATH:benchmarks/lang_support" python benchmarks/lang_support/run_benchmark.py --language zu anv-zul-turbo
 PYTHONPATH="$PYTHONPATH:benchmarks/lang_support" python benchmarks/lang_support/run_benchmark.py --language st anv-sot-turbo
 PYTHONPATH="$PYTHONPATH:benchmarks/lang_support:src" python benchmarks/lang_support/run_benchmark.py --language syl indic-conformer
+PYTHONPATH="$PYTHONPATH:benchmarks/lang_support" python benchmarks/lang_support/run_benchmark.py --language tw mms-1b-all
 PYTHONPATH="$PYTHONPATH:src" python benchmarks/lang_support/bn_asr_bench.py --help
 python benchmarks/lang_support/pt_br_asr_bench.py --help
 python benchmarks/lang_support/plot_engines.py --results_dir benchmarks/lang_support/results/bn
+```
+
+The Omnilingual engines pin old dependencies, so they run in their own
+environment. On macOS:
+
+```bash
+brew install libsndfile
+uv venv .venv-omni --python 3.12
+VIRTUAL_ENV=.venv-omni uv pip install omnilingual-asr pyarrow==20.0.0 torchaudio==2.8.0
+PYTHONPATH="$PYTHONPATH:benchmarks/lang_support" .venv-omni/bin/python benchmarks/lang_support/run_benchmark.py --language tw --device mps omniasr-llm-300m
 ```
 
 Results under `results/<language>/` were produced in one pass by the current
