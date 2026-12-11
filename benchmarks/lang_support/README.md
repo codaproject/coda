@@ -106,6 +106,11 @@ VIRTUAL_ENV=.venv-qwen uv pip install qwen-asr
 PYTHONPATH="$PYTHONPATH:benchmarks/lang_support" .venv-qwen/bin/python benchmarks/lang_support/run_benchmark.py --language tw --device mps qwen3-asr-asante-twi
 ```
 
+Each clip is scored by word error rate (WER), character error rate (CER, with
+spaces removed) and spacing-insensitive WER (SWER). In SWER, up to four
+adjacent words on either side match at no cost when they spell the same text
+without spaces, so `sɛ deɛ` and `sɛdeɛ` count as correct.
+
 Results under `results/<language>/` were produced in one pass by the current
 pipeline, scoring both languages over the same seven cases. Each file records the
 host hardware, the faster-whisper compute type, and any clips that failed.
