@@ -206,6 +206,11 @@ def test_mms_rejects_unsupported_language():
         MMSTranscriber(language="st")
 
 
+def test_mms_rejects_unknown_model():
+    with pytest.raises(ValueError):
+        MMSTranscriber(model="small", language="tw")
+
+
 class _FakeMMSProcessor:
     tokenizer = SimpleNamespace(
         unk_token="<unk>",
@@ -231,6 +236,10 @@ def _mms_without_model():
 def test_mms_words_have_times_and_no_unknown_tokens():
     words = _mms_without_model().words(np.zeros(16000, dtype=np.float32))
     assert words == [(0.0, 0.1, "nani"), (0.16, 0.2, "yɛ")]
+
+
+def test_mms_skips_audio_too_short_to_decode():
+    assert _mms_without_model().words(np.zeros(399, dtype=np.float32)) == []
 
 
 def _mms_transcriber_without_model():

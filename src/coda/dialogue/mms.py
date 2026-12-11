@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 
 MODELS = ("facebook/mms-1b-all",)
 SAMPLE_RATE = 16000
+# Receptive field of the wav2vec2 feature encoder, the shortest input it takes
+MIN_SAMPLES = 400
 LANGUAGES = {
     "ar": "Arabic", "bn": "Bengali", "en": "English", "es": "Spanish",
     "fr": "French", "sw": "Swahili", "ts": "Tsonga", "tw": "Twi",
@@ -31,6 +33,9 @@ class MMSModel:
     """
 
     def __init__(self, model, language):
+        if model not in MODELS:
+            raise ValueError(f"Unknown MMS model {model!r}, "
+                             f"expected one of {list(MODELS)}")
         if language not in ADAPTERS:
             raise ValueError(f"MMS has no adapter for language {language!r}, "
                              f"expected one of {list(ADAPTERS)}")
@@ -57,6 +62,8 @@ class MMSModel:
 
     def words(self, audio):
         """Return (start, end, word) for each word in audio, in seconds."""
+        if len(audio) < MIN_SAMPLES:
+            return []
         import torch
 
         inputs = self.processor(audio, sampling_rate=SAMPLE_RATE,
