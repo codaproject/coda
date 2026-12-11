@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import torch
 
 from coda.config import settings
 from coda.dialogue import (
@@ -27,6 +28,7 @@ from coda.dialogue.indic_conformer import IndicConformerTranscriber
 from coda.dialogue import local_agreement, openai_realtime, whisper_livekit
 from coda.dialogue.local_agreement import ContextASRProcessor, \
     OnlineASRProcessor
+from coda.dialogue.mms import MMSTranscriber
 from coda.dialogue.openai_realtime import LinearResampler, OpenAITranscriber
 from coda.dialogue.mlx_whisper import TEMPERATURES, best_decode, \
     decode_in_one_pass, limit_retries
@@ -189,6 +191,51 @@ async def test_indic_conformer_does_not_block_the_event_loop():
     await transcriber.transcribe_audio(audio, language="bn")
     beat.cancel()
     assert ticks > 5
+
+
+def test_mms_backend_registered():
+    assert "mms" in TRANSCRIBER_BACKENDS
+    assert set(MMSTranscriber.ADAPTERS) == set(MMSTranscriber.LANGUAGES)
+
+
+def test_mms_rejects_unsupported_language():
+    with pytest.raises(ValueError):
+        MMSTranscriber(language="st")
+
+
+class _FakeMMSProcessor:
+    tokenizer = SimpleNamespace(unk_token="<unk>")
+
+    def __call__(self, audio, sampling_rate, return_tensors):
+        return SimpleNamespace(input_values=torch.zeros(1, len(audio)))
+
+    def batch_decode(self, ids):
+        return ["n<unk>ani yɛ "]
+
+
+def _mms_without_model():
+    transcriber = object.__new__(MMSTranscriber)
+    transcriber.device = "cpu"
+    transcriber.processor = _FakeMMSProcessor()
+    transcriber.model = lambda values: SimpleNamespace(
+        logits=torch.zeros(1, 5, 3))
+    return transcriber
+
+
+async def test_mms_transcribes_audio_without_unknown_tokens():
+    audio = np.full(16000, 1000, dtype=np.int16)
+    assert await _mms_without_model().transcribe_audio(audio) == "nani yɛ"
+
+
+async def test_mms_silent_audio_returns_empty_string():
+    audio = np.zeros(16000, dtype=np.int16)
+    assert await _mms_without_model().transcribe_audio(audio) == ""
+
+
+async def test_mms_rejects_wrong_sample_rate():
+    audio = np.full(16000, 1000, dtype=np.int16)
+    assert await _mms_without_model().transcribe_audio(
+        audio, sample_rate=8000) == ""
 
 
 def test_whisper_livekit_backend_registered():

@@ -22,10 +22,11 @@ logger = logging.getLogger(__name__)
 DEFAULT_CHUNK_DURATION = 3
 
 # Selectable transcription backends, chosen via dialogue.transcriber_backend
-# (see coda.config). whisper/faster-whisper are chunked;
-# whisper-livekit, speechmatics and openai stream.
+# (see coda.config). whisper, faster-whisper, indic-conformer and mms are
+# chunked, whisper-livekit, speechmatics and openai stream.
 TRANSCRIBER_BACKENDS = ("whisper", "faster-whisper", "speechmatics",
-                        "openai", "whisper-livekit", "indic-conformer")
+                        "openai", "whisper-livekit", "indic-conformer",
+                        "mms")
 
 
 def _load_backend_class(backend: str):
@@ -52,6 +53,9 @@ def _load_backend_class(backend: str):
     if backend == "indic-conformer":
         from .indic_conformer import IndicConformerTranscriber
         return IndicConformerTranscriber
+    if backend == "mms":
+        from .mms import MMSTranscriber
+        return MMSTranscriber
     raise ValueError(
         f"Unknown transcriber backend {backend!r}; "
         f"choose from {TRANSCRIBER_BACKENDS}"

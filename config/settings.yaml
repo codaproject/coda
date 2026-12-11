@@ -220,11 +220,11 @@ translate:
 dialogue:
   # App/server speech-to-text backend.
   # alternatives: whisper-livekit | faster-whisper | whisper | speechmatics |
-  #               openai | indic-conformer
+  #               openai | indic-conformer | mms
   transcriber_backend: whisper-livekit
   # Model the backend loads. Empty -> the backend's own default. The meaning is
   # backend-specific: a whisper size, a speechmatics operating point, an
-  # openai model, or an indic-conformer decoding strategy.
+  # openai model, an indic-conformer decoding strategy, or an mms model.
   transcriber_model: ""
   # Spoken language of the interview.
   language: en
@@ -233,7 +233,7 @@ dialogue:
   # above. Choosing such a language switches to its model, and choosing
   # another one back to the above. Empty -> one model for all languages.
   language_transcribers: {}
-  device: cpu               # local whisper device. alternatives: cpu | cuda
+  device: cpu               # local whisper and mms device. alternatives: cpu | cuda
   faster_whisper_compute_type: ""   # empty -> int8 on CPU, float16 on CUDA
   whisper_livekit:
     backend: faster-whisper

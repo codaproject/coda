@@ -171,7 +171,7 @@ The Compose path is env-driven. The main runtime variables are:
 - `CODA_DIALOGUE__TRANSCRIBER_BACKEND` selects the **app/server** speech-to-text
   backend (default `whisper-livekit`, a low-latency in-process streaming
   backend; alternatives `faster-whisper`, `whisper`, `speechmatics`, `openai`,
-  `indic-conformer`). Transcription uses the `small` model by default, and the
+  `indic-conformer`, `mms`). Transcription uses the `small` model by default, and the
   app image pre-downloads the faster-whisper `small` model, which
   `whisper-livekit` reuses. The `coda` CLI is batch-oriented and defaults to
   `faster-whisper` instead (faster and more accurate for whole files); override
@@ -179,7 +179,8 @@ The Compose path is env-driven. The main runtime variables are:
 - `CODA_DIALOGUE__TRANSCRIBER_MODEL` picks the model the backend loads, unset
   means the backend's own default. Its meaning is backend-specific: a Whisper
   size, a Speechmatics operating point, an OpenAI model (`gpt-transcribe` or
-  `gpt-live-transcribe`), or an IndicConformer decoding strategy (`ctc` or `rnnt`)
+  `gpt-live-transcribe`), an IndicConformer decoding strategy (`ctc` or `rnnt`),
+  or an MMS model (`facebook/mms-1b-all`)
 - `CODA_DIALOGUE__LANGUAGE` is the spoken language of the interview and
   `CODA_APP__UI_LANGUAGE` is the language the interface starts in (a browser
   that has already chosen one in Settings keeps its own choice)
@@ -285,6 +286,13 @@ CODA_DIALOGUE__TRANSCRIBER_BACKEND=indic-conformer
 CODA_DIALOGUE__TRANSCRIBER_MODEL=ctc
 CODA_DIALOGUE__LANGUAGE=bn
 CODA_APP__UI_LANGUAGE=bn
+```
+
+Twi with Meta's MMS (`facebook/mms-1b-all`), which Whisper does not cover:
+
+```bash
+CODA_DIALOGUE__TRANSCRIBER_BACKEND=mms
+CODA_DIALOGUE__LANGUAGE=tw
 ```
 
 Transcripts stay in the spoken language and are translated to English before
