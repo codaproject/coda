@@ -163,7 +163,8 @@ def make_mms(repo, language, device):
             with torch.no_grad():
                 logits = model(inputs.input_values.to(device)).logits
             predicted = torch.argmax(logits, dim=-1)
-            texts.append(processor.batch_decode(predicted)[0])
+            text = processor.batch_decode(predicted)[0]
+            texts.append(text.replace(processor.tokenizer.unk_token, ""))
         return " ".join(texts)
 
     return transcribe
@@ -196,7 +197,8 @@ def make_hf_ctc(repo, device, processor_kwargs=None, language_prefix=None,
             with torch.no_grad():
                 logits = model(**inputs).logits
             predicted = torch.argmax(logits, dim=-1)
-            texts.append(processor.batch_decode(predicted)[0])
+            text = processor.batch_decode(predicted)[0]
+            texts.append(text.replace(processor.tokenizer.unk_token, ""))
         return " ".join(texts)
 
     return transcribe
