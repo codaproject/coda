@@ -15,6 +15,7 @@ from .finetuned_whisper import FINETUNED_LANGUAGES, FINETUNED_MODELS, \
     decode_options, get_model_path
 from .mlx_whisper import decode_in_one_pass, keep_best_decode, \
     limit_retries
+from .mms import LANGUAGES as MMS_LANGUAGES, MODELS as MMS_MODELS
 from .util import get_whisper_languages
 
 # Model size used when none is supplied (matches the other backends).
@@ -185,6 +186,21 @@ def _collapse_loops(asr):
     asr.ts_words = wrapper
 
 
+def _mms_engine(engine_class, model, language):
+    """Return a LocalAgreement engine that recognizes speech with MMS.
+
+    WhisperLiveKit has no MMS backend, so the engine is built without a
+    speech model and given an MMS one in its place.
+    """
+    from .mms import MMSModel, MMSStreamingASR
+
+    engine = engine_class(transcription=False, backend_policy="localagreement",
+                          pcm_input=True)
+    engine.asr = MMSStreamingASR(MMSModel(model, language))
+    engine.args.transcription = True
+    return engine
+
+
 DTW_LOCK = threading.Lock()
 
 
@@ -219,9 +235,10 @@ class WhisperLiveKitTranscriber(StreamingTranscriber):
     """
     MODELS = ("tiny", "base", "small", "medium",
               "large", "large-v2", "large-v3", "large-v3-turbo",
-              *FINETUNED_MODELS)
+              *FINETUNED_MODELS, *MMS_MODELS)
     DEFAULT_MODEL = DEFAULT_MODEL_SIZE
-    LANGUAGES = {**get_whisper_languages(), **FINETUNED_LANGUAGES}
+    LANGUAGES = {**MMS_LANGUAGES, **get_whisper_languages(),
+                 **FINETUNED_LANGUAGES}
     LANGUAGE_AT_BUILD = True
 
     @classmethod
@@ -231,6 +248,12 @@ class WhisperLiveKitTranscriber(StreamingTranscriber):
     def __init__(self, model_size: str = DEFAULT_MODEL_SIZE, language=None):
         from whisperlivekit import TranscriptionEngine
         from coda.config import settings
+        if model_size in MMS_MODELS:
+            TranscriptionEngine.reset()
+            self._engine = _mms_engine(
+                TranscriptionEngine, model_size,
+                language or settings.dialogue.language)
+            return
         wlk = settings.dialogue.whisper_livekit
         # The language is fixed when the engine is built, so this backend
         # ignores the per-stream language argument

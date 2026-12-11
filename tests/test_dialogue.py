@@ -28,6 +28,7 @@ from coda.dialogue.indic_conformer import IndicConformerTranscriber
 from coda.dialogue import local_agreement, openai_realtime, whisper_livekit
 from coda.dialogue.local_agreement import ContextASRProcessor, \
     OnlineASRProcessor
+from coda.dialogue import mms
 from coda.dialogue.mms import MMSTranscriber
 from coda.dialogue.openai_realtime import LinearResampler, OpenAITranscriber
 from coda.dialogue.mlx_whisper import TEMPERATURES, best_decode, \
@@ -195,7 +196,9 @@ async def test_indic_conformer_does_not_block_the_event_loop():
 
 def test_mms_backend_registered():
     assert "mms" in TRANSCRIBER_BACKENDS
-    assert set(MMSTranscriber.ADAPTERS) == set(MMSTranscriber.LANGUAGES)
+    assert set(mms.ADAPTERS) == set(mms.LANGUAGES)
+    assert "facebook/mms-1b-all" in WhisperLiveKitTranscriber.MODELS
+    assert "tw" in WhisperLiveKitTranscriber.LANGUAGES
 
 
 def test_mms_rejects_unsupported_language():
@@ -204,38 +207,64 @@ def test_mms_rejects_unsupported_language():
 
 
 class _FakeMMSProcessor:
-    tokenizer = SimpleNamespace(unk_token="<unk>")
+    tokenizer = SimpleNamespace(
+        unk_token="<unk>",
+        decode=lambda ids, output_word_offsets: SimpleNamespace(word_offsets=[
+            {"word": "n<unk>ani", "start_offset": 0, "end_offset": 5},
+            {"word": "<unk>", "start_offset": 6, "end_offset": 7},
+            {"word": "yɛ", "start_offset": 8, "end_offset": 10},
+        ]))
 
     def __call__(self, audio, sampling_rate, return_tensors):
         return SimpleNamespace(input_values=torch.zeros(1, len(audio)))
 
-    def batch_decode(self, ids):
-        return ["n<unk>ani yɛ "]
-
 
 def _mms_without_model():
+    model = object.__new__(mms.MMSModel)
+    model.device = "cpu"
+    model.frame_sec = 0.02
+    model.processor = _FakeMMSProcessor()
+    model.model = lambda values: SimpleNamespace(logits=torch.zeros(1, 10, 3))
+    return model
+
+
+def test_mms_words_have_times_and_no_unknown_tokens():
+    words = _mms_without_model().words(np.zeros(16000, dtype=np.float32))
+    assert words == [(0.0, 0.1, "nani"), (0.16, 0.2, "yɛ")]
+
+
+def _mms_transcriber_without_model():
     transcriber = object.__new__(MMSTranscriber)
-    transcriber.device = "cpu"
-    transcriber.processor = _FakeMMSProcessor()
-    transcriber.model = lambda values: SimpleNamespace(
-        logits=torch.zeros(1, 5, 3))
+    transcriber.mms = _mms_without_model()
     return transcriber
 
 
-async def test_mms_transcribes_audio_without_unknown_tokens():
+async def test_mms_transcribes_audio():
     audio = np.full(16000, 1000, dtype=np.int16)
-    assert await _mms_without_model().transcribe_audio(audio) == "nani yɛ"
+    assert await _mms_transcriber_without_model().transcribe_audio(audio) \
+        == "nani yɛ"
 
 
 async def test_mms_silent_audio_returns_empty_string():
     audio = np.zeros(16000, dtype=np.int16)
-    assert await _mms_without_model().transcribe_audio(audio) == ""
+    assert await _mms_transcriber_without_model().transcribe_audio(audio) \
+        == ""
 
 
 async def test_mms_rejects_wrong_sample_rate():
     audio = np.full(16000, 1000, dtype=np.int16)
-    assert await _mms_without_model().transcribe_audio(
+    assert await _mms_transcriber_without_model().transcribe_audio(
         audio, sample_rate=8000) == ""
+
+
+def test_mms_streaming_asr_gives_whisper_style_words():
+    asr = mms.MMSStreamingASR(_mms_without_model())
+    words = asr.transcribe(np.zeros(16000, dtype=np.float32))
+    tokens = asr.ts_words(words)
+    assert asr.sep.join(token.text for token in tokens) == " nani yɛ"
+    assert [(token.start, token.end) for token in tokens] == \
+        [(0.0, 0.1), (0.16, 0.2)]
+    assert asr.segments_end_ts(words) == [0.1, 0.2]
 
 
 def test_whisper_livekit_backend_registered():

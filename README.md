@@ -288,10 +288,13 @@ CODA_DIALOGUE__LANGUAGE=bn
 CODA_APP__UI_LANGUAGE=bn
 ```
 
-Twi with Meta's MMS (`facebook/mms-1b-all`), which Whisper does not cover:
+Twi with Meta's MMS (`facebook/mms-1b-all`), which Whisper does not cover. As a
+`whisper-livekit` model it streams, and the `mms` backend instead transcribes
+3-second chunks:
 
 ```bash
-CODA_DIALOGUE__TRANSCRIBER_BACKEND=mms
+CODA_DIALOGUE__TRANSCRIBER_BACKEND=whisper-livekit
+CODA_DIALOGUE__TRANSCRIBER_MODEL=facebook/mms-1b-all
 CODA_DIALOGUE__LANGUAGE=tw
 ```
 

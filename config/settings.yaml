@@ -233,7 +233,9 @@ dialogue:
   # above. Choosing such a language switches to its model, and choosing
   # another one back to the above. Empty -> one model for all languages.
   language_transcribers: {}
-  device: cpu               # local whisper and mms device. alternatives: cpu | cuda
+  # Device of local whisper and mms models. alternatives: cpu | cuda. mms uses
+  # the Apple GPU when there is one and cuda is not set.
+  device: cpu
   faster_whisper_compute_type: ""   # empty -> int8 on CPU, float16 on CUDA
   whisper_livekit:
     backend: faster-whisper
