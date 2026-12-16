@@ -1,0 +1,78 @@
+/* Colours and font treatments of the pages under /app.
+
+   A style changes only the values below. Layout, spacing and sizes live in
+   app.css and are the same in every style. To add a style, copy a block,
+   name it in [data-style="..."], and list it in theme.js. */
+
+/* The case-based design */
+:root {
+  --canvas: #f4f4f5;
+  --surface: #ffffff;
+  --ink: #18181b;
+  --ink-soft: #3f3f46;
+  --ink-muted: #52525b;
+  --line: #d4d4d8;
+  --line-soft: #e4e4e7;
+  --line-strong: #a1a1aa;
+
+  --header-bg: #27272a;
+  --header-ink: #ffffff;
+  --header-ink-soft: #e4e4e7;
+
+  --primary-bg: #1d4ed8;
+  --primary-bg-hover: #1e40af;
+  --primary-ink: #ffffff;
+  --link: #1d4ed8;
+  --link-hover: #1e3a8a;
+  --focus: #1d4ed8;
+  --disabled-bg: #e4e4e7;
+
+  --nav-bg: #eef4fb;
+  --nav-line: #c9d8ec;
+  --nav-hover: #e0ebf8;
+  --nav-active: #d3e2f5;
+  --banner-bg: #eaf6ec;
+  --banner-line: #b7ddbf;
+
+  --font-body: Inter, "Noto Sans Arabic", "Noto Sans Bengali", system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+  --font-heading: var(--font-body);
+  --heading-weight: 600;
+  --heading-tracking: 0;
+}
+
+/* The colours and fonts of the interface at / */
+:root[data-style="classic"] {
+  --canvas: #f2e9e4;
+  --surface: #fbf5f1;
+  --ink: #22223b;
+  --ink-soft: #4a4e69;
+  --ink-muted: #4a4e69;
+  --line: #e3d4cd;
+  --line-soft: #e3d4cd;
+  --line-strong: #c9ada7;
+
+  --header-bg: #22223b;
+  --header-ink: #f2e9e4;
+  --header-ink-soft: #c9ada7;
+
+  --primary-bg: #22223b;
+  --primary-bg-hover: #000000;
+  --primary-ink: #f2e9e4;
+  --link: #22223b;
+  --link-hover: #000000;
+  --focus: #22223b;
+  --disabled-bg: #e3d4cd;
+
+  --nav-bg: #fbf5f1;
+  --nav-line: #e3d4cd;
+  --nav-hover: #f2e9e4;
+  --nav-active: #e3d4cd;
+  --banner-bg: #ecf1ee;
+  --banner-line: #c9ada7;
+
+  --font-heading: "Inter Tight", Inter, "Noto Sans Arabic",
+    "Noto Sans Bengali", sans-serif;
+  --heading-weight: 700;
+  --heading-tracking: -0.01em;
+}

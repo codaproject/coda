@@ -1,0 +1,99 @@
+{% extends "app/base.html" %}
+
+{# Icons of the case navigation, drawn on a 24 by 24 grid #}
+{% macro icon(paths, size=18) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none"
+     stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+     stroke-linejoin="round" aria-hidden="true">{{ paths|safe }}</svg>
+{%- endmacro %}
+
+{# A mode of the case that has no page yet #}
+{% macro pending(label, paths) -%}
+<span class="nav-item" aria-disabled="true">
+  {{ icon(paths) }}
+  <span>{{ label }}</span>
+</span>
+{%- endmacro %}
+
+{% block title %}Case overview{% endblock %}
+
+{% block body %}
+<div class="case-layout" data-case-id="{{ case_id }}">
+  <nav class="case-nav" aria-label="Case modes">
+    <a class="nav-item nav-back" href="/app/cases">
+      {{ icon('<path d="M15 18l-6-6 6-6"></path>', 16) }}
+      {{ icon('<rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 9h18M8 13h8M8 16h5"></path>') }}
+      <span>All cases</span>
+    </a>
+    <hr />
+    <span class="label nav-label">Case</span>
+    <a class="nav-item" href="/app/cases/{{ case_id|urlencode }}"
+       aria-current="page">
+      {{ icon('<path d="M3 7h6l2 2h10v10H3z"></path>') }}
+      <span>Case overview<span class="nav-sub">Details &amp; activity</span></span>
+    </a>
+    <span class="label nav-label">Capture</span>
+    {{ pending("Interview", '<path d="M4 5h16v11H9l-5 4z"></path><path d="M8 9h8M8 12h5"></path>') }}
+    {{ pending("Listen or type", '<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>') }}
+    {{ pending("Add data or files", '<path d="M12 15V4M7 9l5-5 5 5M4 15v5h16v-5"></path>') }}
+    <span class="label nav-label">Testing</span>
+    {{ pending("Dx suggestions", '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"></path><path d="M7 15h10"></path>') }}
+    <span class="label nav-label">Synthesize</span>
+    {{ pending("Generate COD", '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path>') }}
+    <p class="nav-note">The greyed modes are not available here yet. Record
+    and add notes in the <a href="/">current interface</a>.</p>
+  </nav>
+
+  <div class="case-main">
+    <div class="case-banner">
+      <div class="case-banner-title">
+        <span class="label">Case</span>
+        <span id="case-title" class="case-name">&nbsp;</span>
+        <span id="case-summary" class="case-summary"></span>
+      </div>
+      <span id="case-recording" class="chip" hidden>Recording</span>
+    </div>
+
+    <main id="main">
+      <p id="case-message" class="case-message" role="status">Loading case…</p>
+
+      <div id="case-content" class="case-grid" hidden>
+        <section class="card card-wide">
+          <div class="card-head">
+            <h2>Activity</h2>
+            <span class="card-hint">Each time the case was saved, newest
+            first.</span>
+          </div>
+          <ol id="case-activity" class="activity"></ol>
+          <button type="button" class="btn" disabled>Manage collected
+          data</button>
+        </section>
+
+        <div class="card-stack">
+          <section class="card">
+            <span class="label">Latest COD</span>
+            <div id="case-cod" class="card-body"></div>
+            <button type="button" class="btn" disabled>Open COD</button>
+          </section>
+
+          <section class="card">
+            <span class="label">Case details</span>
+            <dl id="case-details" class="details"></dl>
+            <button type="button" class="btn" disabled>Edit details</button>
+          </section>
+
+          <section class="card">
+            <span class="label">Consent</span>
+            <p class="card-missing">Consent is not recorded for each case
+            yet.</p>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="/static/app/case.js"></script>
+{% endblock %}

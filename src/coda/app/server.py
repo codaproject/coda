@@ -27,6 +27,7 @@ from pydantic import BaseModel
 
 from coda import __version__, get_commit, get_version_label
 from coda.app.documents import OcrUnavailable, document_text
+from coda.app.pages import router as pages_router
 from coda.app.storage import CaseRecorder, case_audio_path, case_revision, \
     case_sources, cases_browsable, cases_root, find_case, list_cases, \
     load_case, save_metadata, storage_enabled, storage_keeps_audio, \
@@ -1810,6 +1811,9 @@ async def health_check():
     return {"status": "healthy", "version": __version__,
             "commit": get_commit()}
 
+
+# Pages of the case-based interface, under /app
+app.include_router(pages_router)
 
 # Served after API routes so /static never shadows application endpoints.
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
