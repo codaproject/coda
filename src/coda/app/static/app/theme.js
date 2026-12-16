@@ -1,4 +1,4 @@
-// The style switcher in the header. A style changes colours and fonts only,
+// The style switcher in the header. A style changes colors and fonts only,
 // see themes.css. The choice is kept in this browser.
 
 export const STYLE_KEY = "codaAppStyle";

@@ -1,4 +1,4 @@
-/* Colours and font treatments of the pages under /app.
+/* Colors and font treatments of the pages under /app.
 
    A style changes only the values below. Layout, spacing and sizes live in
    app.css and are the same in every style. To add a style, copy a block,
@@ -41,7 +41,7 @@
   --heading-tracking: 0;
 }
 
-/* The colours and fonts of the interface at / */
+/* The colors and fonts of the interface at / */
 :root[data-style="classic"] {
   --canvas: #f2e9e4;
   --surface: #fbf5f1;

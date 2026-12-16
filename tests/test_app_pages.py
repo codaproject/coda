@@ -83,8 +83,8 @@ def test_page_assets_are_served(client):
         assert "javascript" in script.headers["content-type"]
 
 
-def test_layout_takes_colours_and_fonts_from_the_styles_only(client):
-    # A style is switched by themes.css alone, so app.css may name no colour
+def test_layout_takes_colors_and_fonts_from_the_styles_only(client):
+    # A style is switched by themes.css alone, so app.css may name no color
     # and no font family of its own
     layout = client.get("/static/app/app.css").text
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", layout)
