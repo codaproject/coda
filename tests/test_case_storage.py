@@ -1152,6 +1152,55 @@ def test_metadata_edit_is_a_logged_revision(storage_dir):
     assert edit["user"] == {"name": "Ana", "id": "7"}
 
 
+def test_new_case_is_listed_before_anything_is_recorded(storage_dir):
+    response = TestClient(server.app).post(
+        "/cases", json={"metadata": PROFILE, "user": {"name": "Ana"}})
+
+    case_id = response.json()["case_id"]
+    assert response.json()["revision"] == 1
+    [listed] = list_cases()
+    assert listed["case_id"] == case_id
+    assert listed["duration_s"] == 0
+    case = load_case(case_id)
+    assert case["metadata"]["profile"]["age"]["value"] == 3
+    assert case["user"]["name"] == "Ana"
+    assert [(r["revision"], r["kind"]) for r in case["revisions"]] == \
+        [(1, "created")]
+
+
+def test_recording_into_a_new_case_counts_only_the_recording(storage_dir):
+    case_id = TestClient(server.app).post("/cases", json={}).json()["case_id"]
+    created = (datetime.now() - timedelta(hours=1)).isoformat()
+    edit_manifest(storage_dir / case_id, started_at=created, ended_at=created)
+
+    recorder = CaseRecorder("aaaa0001", 0, {}, case_id=case_id)
+    recorder.write_audio(b"\x00\x01")
+    recorder.write_chunk("c1", 1.0, "fever", [], {})
+    recorder.close()
+
+    case = load_case(case_id)
+    assert case["started_at"] == datetime.fromisoformat(created) \
+        .astimezone().isoformat()
+    assert case["duration_s"] == 0
+    assert [p["part"] for p in case["segments"]] == [0]
+    assert case["revision"] == 2
+
+
+def test_new_case_stays_empty_when_nothing_is_recorded(storage_dir):
+    case_id = TestClient(server.app).post("/cases", json={}).json()["case_id"]
+    before = json.loads((storage_dir / case_id / "manifest.json").read_text())
+
+    CaseRecorder("aaaa0001", 0, {}, case_id=case_id).close()
+
+    after = json.loads((storage_dir / case_id / "manifest.json").read_text())
+    assert after["segments"] == after["pauses"] == []
+    assert after["ended_at"] == before["ended_at"]
+
+
+def test_new_case_needs_storage():
+    assert TestClient(server.app).post("/cases", json={}).status_code == 404
+
+
 def test_metadata_of_a_case_being_recorded_is_not_saved(storage_dir,
                                                         monkeypatch):
     live = server.InferenceSessionCoordinator(DummyWebSocket(), "aaaa0001")
