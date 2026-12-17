@@ -6,13 +6,15 @@ recorded in one or more segments, one per connection: continuing a case
 appends to its files and records the new segment's audio in its own WAV. An
 inference made from clinical notes outside a connection is appended to its
 case without adding a segment. A ``CaseRecorder`` is only created when
-``storage.enabled`` is true.
+``storage.enabled`` is true. ``create_case`` stores a case before anything is
+recorded into it.
 ``list_cases`` and ``load_case`` read the folders back for viewing.
 """
 
 import json
 import os
 import re
+import secrets
 import time
 import wave
 from datetime import datetime
@@ -151,7 +153,8 @@ class CaseRecorder:
         manifest = _read_manifest(self.case_dir)
         manifest["segments"] = _segments(manifest, self.case_dir)
         ended = manifest.get("ended_at") or last_write
-        if manifest["segments"][-1]["ended_at"] is None:
+        if manifest["segments"] and \
+                manifest["segments"][-1]["ended_at"] is None:
             manifest["segments"][-1]["ended_at"] = ended
         for pause in manifest.setdefault("pauses", []):
             if pause["resumed_at"] is None:
@@ -349,8 +352,41 @@ class CaseRecorder:
         if segment["audio"]:
             (self.case_dir / segment["audio"]).unlink(missing_ok=True)
         del self.manifest["pauses"][self._gap_index :]
-        self.manifest["ended_at"] = self.manifest["segments"][-1]["ended_at"]
+        segments = self.manifest["segments"]
+        self.manifest["ended_at"] = segments[-1]["ended_at"] if segments \
+            else self.manifest["started_at"]
         self._write_manifest()
+
+
+def create_case(metadata, user):
+    """Store a new case with nothing recorded and return its ID.
+
+    The case ends when it is created, so the time until something is recorded
+    into it is a pause.
+    """
+    created = datetime.now()
+    case_id = f"{created:%Y-%m-%d_%H%M%S}_{secrets.token_hex(4)}"
+    case_dir = cases_root() / case_id
+    case_dir.mkdir(parents=True)
+    store = {key: bool(value) for key, value in settings.storage.store.items()}
+    manifest = {
+        "case_id": case_id,
+        "created": True,
+        "started_at": created.isoformat(),
+        "ended_at": created.isoformat(),
+        "coda_version": coda.__version__,
+        "coda_commit": coda.get_commit(),
+        "pauses": [],
+        "segments": [],
+        "revision": 1,
+    }
+    if store.get("metadata"):
+        manifest["metadata"] = metadata
+    if store.get("user"):
+        manifest["user"] = user
+    _write_manifest(case_dir, manifest)
+    _log_revision(case_dir, store, 1, "created", user, None, metadata)
+    return case_id
 
 
 def _write_manifest(case_dir: Path, manifest: dict):
@@ -637,7 +673,8 @@ def _display_chunk(chunk: dict) -> dict:
 
 
 def list_cases() -> list[dict]:
-    """Summaries of the stored cases that recorded anything, newest first."""
+    """Summaries of the stored cases that were created or recorded anything,
+    newest first."""
     root = cases_root()
     if not root.is_dir():
         return []
@@ -650,7 +687,8 @@ def list_cases() -> list[dict]:
             manifest, chunks, inference = _read_case(case_dir)
         except ValueError:
             continue
-        if not (chunks or inference or any(case_dir.glob("transcript_*.txt"))):
+        if not (manifest.get("created") or chunks or inference
+                or any(case_dir.glob("transcript_*.txt"))):
             continue
         cases.append(_summary(case_dir, manifest, chunks or [],
                               inference or []))
