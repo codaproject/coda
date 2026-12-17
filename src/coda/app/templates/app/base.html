@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="{{ language }}" dir="{{ direction }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}{% endblock %} · CODA</title>
+    <script>
+      // These pages show stored case data, so they keep the consent gate of
+      // the interface at /. A browser that has not accepted the current
+      // onboarding notice is sent there to read and accept it.
+      (function () {
+        var version = {{ consent_version|tojson }};
+        var consented = false;
+        try {
+          consented =
+            localStorage.getItem("codaConsent") === "accepted" &&
+            (!version ||
+              version === "default" ||
+              localStorage.getItem("codaConsentVersion") === version);
+        } catch (e) {}
+        if (consented) {
+          document.documentElement.classList.add("consented");
+        } else {
+          location.replace("/");
+        }
+      })();
+    </script>
+    <script>
+      // Apply the style chosen in this browser before the first paint
+      try {
+        var style = localStorage.getItem("codaAppStyle");
+        if (style) document.documentElement.dataset.style = style;
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/static/fonts/fonts.css" />
+    <link rel="stylesheet" href="/static/app/themes.css" />
+    <link rel="stylesheet" href="/static/app/app.css" />
+  </head>
+  <body data-show-cod-result="{{ 'true' if show_cod_result else 'false' }}">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="site-name" href="/app/cases">CODA</a>
+      <nav class="site-nav" aria-label="Main">
+        <label class="style-switch">
+          <span>Style</span>
+          <select id="style-select">
+            <option value="design">New design</option>
+            <option value="classic">Current colors</option>
+          </select>
+        </label>
+        {# The interface at / stays the place to record until these pages
+           can replace it #}
+        <a href="/">Current interface</a>
+      </nav>
+    </header>
+    {% block body %}
+    <main id="main" class="page">
+      {% block content %}{% endblock %}
+    </main>
+    {% endblock %}
+    <footer class="site-footer">CODA {{ version }}</footer>
+    <script type="module" src="/static/app/theme.js"></script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

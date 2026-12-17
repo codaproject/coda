@@ -1,0 +1,48 @@
+{% extends "app/base.html" %}
+
+{% block title %}Cases{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div class="page-title">
+    <span class="label">Create / manage case</span>
+    <h1>Cases</h1>
+  </div>
+  {# The server cannot create a case before a recording or notes yet #}
+  <button type="button" class="btn btn-primary" disabled
+          aria-describedby="new-case-note">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="2" stroke-linecap="round"
+         aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    New case
+  </button>
+</div>
+
+<div class="table-card">
+  <table id="cases-table" class="data-table" hidden>
+    <thead>
+      <tr>
+        <th data-sort="id">Case ID</th>
+        <th data-sort="sex">Sex</th>
+        <th data-sort="age">Age</th>
+        <th data-sort="dod">Date of death</th>
+        <th data-sort="cod">Latest COD</th>
+        <th data-sort="status">Status</th>
+        <th data-sort="updated">Last session</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <p id="cases-message" class="table-message" role="status">Loading cases…</p>
+</div>
+
+<p class="page-note">
+  Click a column header to sort, and click again to reverse.
+  <span id="new-case-note">New cases cannot be created here yet. Start
+  one in the <a href="/">current interface</a>.</span>
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="/static/app/cases.js"></script>
+{% endblock %}
