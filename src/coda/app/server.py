@@ -31,9 +31,9 @@ from coda.app.documents import OcrUnavailable, UnreadableAudio, \
     document_text, is_audio, transcribe_audio
 from coda.app.pages import router as pages_router
 from coda.app.storage import CaseRecorder, case_audio_path, case_revision, \
-    case_sources, cases_browsable, cases_root, find_case, list_cases, \
-    load_case, save_metadata, storage_enabled, storage_keeps_audio, \
-    storage_keeps_notes
+    case_sources, cases_browsable, cases_root, create_case, find_case, \
+    list_cases, load_case, save_metadata, storage_enabled, \
+    storage_keeps_audio, storage_keeps_notes
 from coda.app.onboarding_notice import (
     load_onboarding_notice_html,
     render_onboarding_notice,
@@ -1917,6 +1917,22 @@ async def get_case(case_id: str, request: Request) -> dict:
     if case is None:
         raise HTTPException(status_code=404, detail="Unknown case")
     return {**case, "in_progress": case_id in _recording_case_ids()}
+
+
+class NewCaseRequest(BaseModel):
+    metadata: dict | None = None
+    user: dict | None = None
+
+
+@app.post("/cases")
+async def new_case(req: NewCaseRequest):
+    """Store a new case with nothing recorded and return its ID and
+    revision."""
+    if not storage_enabled():
+        raise HTTPException(status_code=404, detail="Storage is off")
+    metadata = Metadata.from_dict(req.metadata).to_dict()
+    case_id = create_case(metadata, parse_user(req.user))
+    return {"case_id": case_id, "revision": case_revision(case_id)}
 
 
 class CaseMetadataRequest(BaseModel):
