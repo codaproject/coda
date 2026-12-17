@@ -93,6 +93,10 @@ champs-finetuned = [
     "accelerate",
     "jinja2",
 ]
+speaker-recognition = [
+    "resemblyzer",
+    "librosa",
+]
 questions = [
     "codalg[questionnaire,lightgbm] @ git+https://github.com/uw-codaproject/coda-sft@v0.3.0#subdirectory=packages/codalg",
     "jdk4py",
