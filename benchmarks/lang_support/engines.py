@@ -25,7 +25,7 @@ def load_audio(path, sr=SAMPLE_RATE):
     return np.frombuffer(out, dtype=np.float32).copy()
 
 
-def make_hf_whisper(repo, device, processor_repo=None):
+def make_hf_whisper(repo, device, processor_repo=None, processor_kwargs=None):
     """Build a run(path) -> str closure over a Whisper checkpoint on the Hub.
 
     Takes no language, since a fine-tune for a language outside Whisper's own
@@ -35,7 +35,8 @@ def make_hf_whisper(repo, device, processor_repo=None):
     import torch
     from transformers import AutoProcessor, AutoModelForSpeechSeq2Seq
 
-    processor = AutoProcessor.from_pretrained(processor_repo or repo)
+    processor = AutoProcessor.from_pretrained(processor_repo or repo,
+                                              **(processor_kwargs or {}))
     model = AutoModelForSpeechSeq2Seq.from_pretrained(
         repo, dtype=torch.float32).to(device).eval()
     model.generation_config.forced_decoder_ids = None
@@ -166,12 +167,12 @@ def make_mms(repo, language, device):
     return transcribe
 
 
-def make_hf_ctc(repo, device):
+def make_hf_ctc(repo, device, processor_kwargs=None):
     """Build a run(path) -> str closure over a CTC checkpoint on the Hub."""
     import torch
     from transformers import AutoModelForCTC, AutoProcessor
 
-    processor = AutoProcessor.from_pretrained(repo)
+    processor = AutoProcessor.from_pretrained(repo, **(processor_kwargs or {}))
     model = AutoModelForCTC.from_pretrained(repo).to(device).eval()
 
     def transcribe(path):
