@@ -27,6 +27,12 @@ def test_empty():
     assert m.to_dict() == {"case_id": None, "profile": None}
 
 
+def test_case_id_is_trimmed_text():
+    assert Metadata.from_dict({"case_id": " CODA-001 "}).case_id == "CODA-001"
+    assert Metadata.from_dict({"case_id": "  "}).case_id is None
+    assert Metadata.from_dict({"case_id": 5}).case_id is None
+
+
 def test_age_roundtrip():
     m = Metadata.from_dict(
         {"profile": {"age": {"value": 6, "unit": "months"}, "stillbirth": False}}

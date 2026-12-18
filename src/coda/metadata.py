@@ -137,7 +137,9 @@ class Metadata:
     def from_dict(cls, d: Optional[dict]) -> "Metadata":
         if not d:
             return cls()
-        return cls(case_id=d.get("case_id") or None,
+        case_id = d.get("case_id")
+        case_id = case_id.strip() if isinstance(case_id, str) else ""
+        return cls(case_id=case_id or None,
                    profile=Profile.from_dict(d.get("profile")))
 
     def to_dict(self) -> dict:
