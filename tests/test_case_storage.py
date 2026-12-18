@@ -1248,6 +1248,22 @@ def test_new_case_stays_empty_when_nothing_is_recorded(storage_dir):
     assert after["ended_at"] == before["ended_at"]
 
 
+def test_new_case_refuses_a_taken_case_id(storage_dir):
+    client = TestClient(server.app)
+    created = client.post("/cases", json={"metadata": {"case_id": "CODA-001"}})
+    taken = client.post("/cases", json={"metadata": {"case_id": " coda-001"}})
+
+    assert created.status_code == 200
+    assert taken.status_code == 409
+    assert client.post("/case-ids", json={"case_id": "CODA-001"}).json() == \
+        {"taken": True}
+    assert client.post("/case-ids", json={"case_id": "CODA-002"}).json() == \
+        {"taken": False}
+    assert client.post("/cases", json={}).status_code == 200
+    assert client.post("/cases", json={}).status_code == 200
+    assert len(list_cases()) == 3
+
+
 def test_new_case_needs_storage():
     assert TestClient(server.app).post("/cases", json={}).status_code == 404
 
