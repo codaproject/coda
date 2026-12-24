@@ -43,6 +43,24 @@ def test_no_ocr_without_a_model(ocr, monkeypatch):
     assert ocr == []
 
 
+def test_audio_is_decoded_to_16khz_mono():
+    import wave
+
+    data = BytesIO()
+    with wave.open(data, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(bytes(44100 * 2 * 2 * 2))
+    audio = documents.decode_audio(data.getvalue())
+    assert audio.ndim == 1 and abs(len(audio) - 2 * 16000) <= 16
+
+
+def test_unreadable_audio_raises():
+    with pytest.raises(documents.UnreadableAudio):
+        documents.decode_audio(b"not audio")
+
+
 def test_other_files_are_unsupported(ocr):
     with pytest.raises(ValueError):
         documents.document_text(b"data", "notes.docx")

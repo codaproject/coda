@@ -21,12 +21,14 @@ from typing import Optional
 import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket, \
     WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, \
+    StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from coda import __version__, get_commit, get_version_label
-from coda.app.documents import OcrUnavailable, document_text
+from coda.app.documents import OcrUnavailable, UnreadableAudio, \
+    document_text, is_audio, transcribe_audio
 from coda.app.pages import router as pages_router
 from coda.app.storage import CaseRecorder, case_audio_path, case_revision, \
     case_sources, cases_browsable, cases_root, find_case, list_cases, \
@@ -45,6 +47,7 @@ from coda.dialogue import (
     get_transcriber_languages,
     language_transcriber,
 )
+from coda.dialogue.batch import clear_fallback
 from coda.inference.streaming import (
     INFERENCE_MAX_WAIT_S,
     INFERENCE_MIN_WORDS,
@@ -163,6 +166,8 @@ transcriber: Transcriber
 last_issued_case_number = 0
 # Set while /settings swaps the models, when no recording may start
 settings_changing = False
+# Set while an audio file is transcribed, when no recording may start
+audio_importing = False
 active_inference_sessions: set["InferenceSessionCoordinator"] = set()
 
 
@@ -447,7 +452,14 @@ class ResetRequest(BaseModel):
 
 class ClinicalNote(BaseModel):
     filename: str
+    # English text, which inference reads
     text: str
+    # Transcript of an imported recording in its own language, if translated
+    original_text: str | None = None
+    # Transcribed from an audio file
+    transcribed: bool = False
+    # Language spoken, for a transcribed note
+    language: str | None = None
 
 
 class ClinicalNotesRequest(BaseModel):
@@ -905,7 +917,7 @@ async def update_settings(req: SettingsRequest, request: Request):
     global settings_changing
     if settings.app.get("lock_server_settings", False):
         raise HTTPException(status_code=403, detail="Server settings are locked")
-    if active_inference_sessions or settings_changing:
+    if active_inference_sessions or settings_changing or audio_importing:
         raise HTTPException(status_code=409, detail="recording")
     settings_changing = True
     try:
@@ -994,6 +1006,8 @@ async def _apply_settings(req: SettingsRequest):
                 detail=f"Could not load grounder: {e}") from e
         logger.info("Grounder reloaded: %s", current_grounder)
     if transcriber_changed:
+        # Imports may now use another model, so drop a cached fallback
+        clear_fallback()
         try:
             transcriber = await asyncio.to_thread(
                 create_transcriber, current_transcriber_backend,
@@ -1080,7 +1094,7 @@ async def websocket_endpoint(websocket: WebSocket, case_id: str | None = None,
     max_recordings = settings.app.get("max_recordings", 0)
     full = max_recordings and \
         len(active_inference_sessions) >= max_recordings
-    if settings_changing or full:
+    if settings_changing or audio_importing or full:
         refusal = "busy"
     else:
         active_inference_sessions.add(inference_session)
@@ -1437,10 +1451,162 @@ async def _start_inference(inference_session: InferenceSessionCoordinator,
 MAX_NOTE_SIZE = 100_000
 
 
+# Share of an audio import's progress taken by transcription, the rest is
+# translation
+TRANSCRIBE_SHARE = 0.9
+
+
+def import_translator():
+    """Return the translator for an imported recording.
+
+    An imported recording is always transcribed, to keep its original text,
+    so when the transcriber translates speech itself MADLAD translates the
+    text instead.
+    """
+    if text_backend(translation_mode, current_transcriber_backend):
+        return current_translator()
+    return create_translator("madlad")
+
+
+async def translate_segments(segments, language, progress):
+    """Translate transcript segments to English in sentence batches, as live
+    transcripts are, calling ``progress`` with the fraction done."""
+    buffer = SentenceBuffer()
+    batches = []
+    for segment in segments:
+        buffer.add(segment, None, None)
+        if buffer.ready:
+            batches.append(buffer.take()[0])
+    if buffer.has_pending:
+        batches.append(buffer.take()[0])
+    translator = import_translator()
+    english = []
+    for i, batch in enumerate(batches, 1):
+        english.append(await translator.translate(
+            batch, language, language_name=get_language_name(language)))
+        progress(i / len(batches))
+    return " ".join(t.strip() for t in english if t and t.strip())
+
+
+def _ndjson(item: dict) -> bytes:
+    return (json.dumps(item) + "\n").encode()
+
+
+def _import_busy() -> bool:
+    return bool(active_inference_sessions) or settings_changing \
+        or audio_importing
+
+
+def _end_audio_import(_=None):
+    global audio_importing
+    audio_importing = False
+
+
+async def _import_audio(data: bytes, name: str):
+    """Transcribe an audio file, and translate it if the dialogue isn't in
+    English, yielding NDJSON lines: {"progress": percent} while it runs, then
+    the result, or {"error": code}. If translation fails the result keeps the
+    untranslated transcript and sets ``translation_failed``."""
+    global audio_importing
+    if _import_busy():
+        yield _ndjson({"error": "busy"})
+        return
+    audio_importing = True
+    language = current_language
+    loop = asyncio.get_running_loop()
+    updates: asyncio.Queue = asyncio.Queue()
+
+    def progress(fraction):
+        loop.call_soon_threadsafe(updates.put_nowait, fraction)
+
+    task = asyncio.ensure_future(asyncio.to_thread(
+        transcribe_audio, data, transcriber, current_transcriber_model,
+        current_transcriber_backend, language, progress))
+    task.add_done_callback(lambda _: updates.put_nowait(None))
+    try:
+        shown = 0
+        while (fraction := await updates.get()) is not None:
+            percent = int(fraction * TRANSCRIBE_SHARE * 100)
+            if percent > shown:
+                shown = percent
+                yield _ndjson({"progress": percent})
+        try:
+            transcript = task.result()
+        except UnreadableAudio:
+            yield _ndjson({"error": "unreadable"})
+            return
+        except Exception:
+            logger.exception("Transcribing %s failed", name)
+            yield _ndjson({"error": "failed"})
+            return
+        if not transcript.text.strip():
+            yield _ndjson({"error": "no_speech"})
+            return
+        result = {"text": transcript.text, "original_text": None,
+                  "transcribed": True, "language": language,
+                  "model": transcript.model, "fallback": transcript.fallback}
+        if language != "en":
+            share = 1 - TRANSCRIBE_SHARE
+            done = asyncio.Queue()
+            job = asyncio.ensure_future(translate_segments(
+                transcript.segments, language, done.put_nowait))
+            job.add_done_callback(lambda _: done.put_nowait(None))
+            while (fraction := await done.get()) is not None:
+                percent = int((TRANSCRIBE_SHARE + fraction * share) * 100)
+                if percent > shown:
+                    shown = percent
+                    yield _ndjson({"progress": percent})
+            result["original_text"] = transcript.text
+            try:
+                result["text"] = job.result()
+            except Exception:
+                # The transcript is kept, untranslated, for the user to see
+                logger.exception("Translating %s failed", name)
+                result["translation_failed"] = True
+        yield _ndjson(result)
+    finally:
+        # The transcription thread can't be stopped, so the model stays busy
+        # until it ends, even if the client went away
+        if task.done():
+            _end_audio_import()
+        else:
+            task.add_done_callback(_end_audio_import)
+
+
+class TranslateRequest(BaseModel):
+    text: str
+    language: str
+
+
+@app.post("/translate-text")
+async def translate_corrected_text(req: TranslateRequest):
+    """Translate the corrected transcript of an imported recording to
+    English, in sentence batches as on import."""
+    if req.language == "en":
+        return {"text": req.text}
+    try:
+        # Words are added one at a time, so batches end at sentence ends
+        text = await translate_segments(req.text.split(), req.language,
+                                        lambda fraction: None)
+    except Exception:
+        logger.exception("Translating corrected text failed")
+        raise HTTPException(status_code=503, detail="Translation failed")
+    return {"text": text}
+
+
 @app.post("/document-text")
 async def read_document_text(request: Request, name: str):
     """Return the text of a PDF or document image sent as the raw request
-    body, given its file name, and whether it was read with OCR."""
+    body, given its file name, and whether it was read with OCR.
+
+    An audio file is transcribed instead, with an NDJSON reply, see
+    _import_audio.
+    """
+    if is_audio(name):
+        if _import_busy():
+            raise HTTPException(status_code=409, detail="busy")
+        return StreamingResponse(_import_audio(await request.body(), name),
+                                 media_type="application/x-ndjson")
     try:
         text, ocr = await asyncio.to_thread(document_text,
                                             await request.body(), name)
@@ -1490,7 +1656,7 @@ async def set_clinical_notes(req: ClinicalNotesRequest):
     A case is inferred either from a voice recording or from clinical notes,
     so notes cannot join a case that is or was recorded.
     """
-    notes = [{"filename": n.filename, "text": n.text.strip()}
+    notes = [n.model_dump(exclude_defaults=True) | {"text": n.text.strip()}
              for n in req.notes]
     if sum(len(n["text"]) for n in notes) > MAX_NOTE_SIZE:
         raise HTTPException(status_code=413,
@@ -1520,7 +1686,11 @@ async def set_clinical_notes(req: ClinicalNotesRequest):
         "session_generation": 0,
     }
     try:
-        response = await inference_client.post("/clinical_note", json=request)
+        # Inference reads only the English text of each note
+        response = await inference_client.post("/clinical_note", json={
+            **request, "clinical_notes": [
+                {"filename": n["filename"], "text": n["text"]}
+                for n in notes]})
         response.raise_for_status()
         result = {**response.json(), "source": "clinical_note"}
     finally:

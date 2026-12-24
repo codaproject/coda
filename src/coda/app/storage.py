@@ -60,6 +60,20 @@ def cases_root() -> Path:
     return CODA_BASE.join(name="cases")
 
 
+def _stored_note(note: dict, keep_text) -> dict:
+    """Return what is stored of a clinical note, its text only if kept."""
+    stored = {"filename": note["filename"]}
+    if note.get("transcribed"):
+        stored["transcribed"] = True
+        if note.get("language"):
+            stored["language"] = note["language"]
+    if keep_text:
+        stored["text"] = note["text"]
+        if note.get("original_text"):
+            stored["original_text"] = note["original_text"]
+    return stored
+
+
 class CaseRecorder:
     """Writes everything recorded for one case into its own folder.
 
@@ -281,8 +295,9 @@ class CaseRecorder:
     def write_inference(self, request: dict, result: dict, shown_at: float,
                         edit_id=None):
         """Append an inference result. One made from clinical notes keeps the
-        notes' filenames, and their text if ``store.notes`` is set. One made
-        after a transcript edit keeps its ``edit_id``."""
+        notes' filenames, whether and from which language each was
+        transcribed, and their text and original text if ``store.notes`` is
+        set. One made after a transcript edit keeps its ``edit_id``."""
         notes = request.get("clinical_notes")
         record = {
             "shown_at": shown_at,
@@ -299,14 +314,8 @@ class CaseRecorder:
         if edit_id is not None:
             record["edit_id"] = edit_id
         if notes is not None:
-            record["notes"] = [
-                (
-                    {"filename": n["filename"], "text": n["text"]}
-                    if self.store.get("notes")
-                    else {"filename": n["filename"]}
-                )
-                for n in notes
-            ]
+            record["notes"] = [_stored_note(n, self.store.get("notes"))
+                               for n in notes]
         if self.store.get("metadata"):
             record["metadata"] = request.get("metadata")
         self._append_json(self._inference, record)

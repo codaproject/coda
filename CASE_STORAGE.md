@@ -218,7 +218,7 @@ One line per inference result shown on screen.
 | `questions_done` | boolean or null | Whether question selection would stop asking |
 | `chain` | list or null | Causal chain from the top underlying cause to death, each item with `name` and `identifiers` |
 | `edit_id` | string | Present when the result followed a transcript correction |
-| `notes` | list | Present for `clinical_note` results: `filename` of each note, and its `text` when `store.notes` is on |
+| `notes` | list | Present for `clinical_note` results: `filename` of each note, and its `text` when `store.notes` is on. A note transcribed from an audio file also has `transcribed: true` and its `language`, and, if translated, its `original_text` when `store.notes` is on |
 | `metadata` | metadata | Case ID and profile when the result was made |
 
 ### timing.jsonl
