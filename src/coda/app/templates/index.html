@@ -817,6 +817,13 @@
         justify-content: flex-end;
         gap: 8px;
       }
+      .note-editor-label {
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+      .note-retranslate:not([hidden]) {
+        display: flex;
+      }
       .note-drop-hint {
         color: var(--ink-muted);
         font-style: italic;
@@ -3703,16 +3710,16 @@
           <button
             id="noteBtn"
             class="btn btn-ghost"
-            title="Add .txt or .pdf clinical notes, or drop them on the page"
+            title="Add clinical notes (.txt, PDF or photo) or audio recordings, or drop them on the page"
           >
             <i class="bi bi-upload"></i>
-            <span data-i18n="note.upload">Upload note</span>
+            <span data-i18n="note.upload">Upload file</span>
           </button>
           <button id="noteTypeBtn" class="btn btn-ghost" title="Type a clinical note">
             <i class="bi bi-pencil-square"></i>
             <span data-i18n="note.type">Type note</span>
           </button>
-          <input type="file" id="noteInput" accept=".txt,.pdf,.png,.jpg,.jpeg,.webp" multiple hidden />
+          <input type="file" id="noteInput" accept=".txt,.pdf,.png,.jpg,.jpeg,.webp,.wav,.mp3,.m4a,.ogg" multiple hidden />
           <button
             id="continueBtn"
             class="btn btn-ghost"
@@ -3950,7 +3957,7 @@
       <div class="note-strip" id="noteStrip">
         <div class="note-cards" id="noteCards"></div>
         <span class="note-drop-hint" data-i18n="note.dropHint"
-          >Drop clinical notes, PDFs or photos here</span
+          >Drop clinical notes, PDFs, photos or audio recordings here</span
         >
         <button id="noteRunBtn" class="btn btn-ghost">
           <i class="bi bi-play-fill"></i>
@@ -3960,6 +3967,25 @@
       </div>
 
       <div class="note-editor" id="noteEditor" hidden>
+        <label
+          class="note-editor-label"
+          for="noteOriginal"
+          data-i18n="note.originalLabel"
+          hidden
+        >Transcript</label>
+        <textarea id="noteOriginal" rows="5" hidden></textarea>
+        <div class="note-retranslate" id="noteRetranslateRow" hidden>
+          <button id="noteRetranslateBtn" class="btn btn-ghost">
+            <i class="bi bi-translate"></i>
+            <span data-i18n="note.retranslate">Translate again</span>
+          </button>
+        </div>
+        <label
+          class="note-editor-label"
+          for="noteText"
+          data-i18n="note.englishLabel"
+          hidden
+        >English translation, read by inference</label>
         <textarea
           id="noteText"
           rows="5"
@@ -4079,7 +4105,7 @@
           <button type="button" class="idle-docs-drop" id="idleDocsDrop">
             <i class="bi bi-file-earmark-arrow-up"></i>
             <span data-i18n="idle.docsChoose"
-              >Choose clinical notes, PDFs or photos, or drop them here</span
+              >Choose clinical notes, PDFs, photos or audio recordings, or drop them here</span
             >
           </button>
           <div id="idleDocsNotes"></div>
@@ -4678,9 +4704,9 @@
           "common.checkSettings": "Check settings",
           "common.seeAll": "See all",
           "common.history": "History",
-          "note.upload": "Upload note",
+          "note.upload": "Upload file",
           "note.run": "Run inference",
-          "note.dropHint": "Drop clinical notes, PDFs or photos here",
+          "note.dropHint": "Drop clinical notes, PDFs, photos or audio recordings here",
           "note.type": "Type note",
           "note.placeholder": "Type clinical notes for this case",
           "note.cancel": "Cancel",
@@ -4695,6 +4721,19 @@
           "note.saveEdit": "Save changes",
           "note.ocrTitle": "Text read from the image by OCR. Tap to check or correct it.",
           "note.editTitle": "Tap to view or edit the text",
+          "note.transcribing": "Transcribing…",
+          "note.audioTag": "Audio",
+          "note.audioTitle": "Transcribed from an audio recording. Tap to check or correct it.",
+          "note.audioFallback": "The live transcriber can't transcribe files, so a Whisper model was used instead.",
+          "note.notTranslated": "Could not be translated: the text is the original transcript.",
+          "note.audioUnreadable": "Could not read this audio file",
+          "note.noSpeech": "No speech found in this recording",
+          "note.audioBusy": "Can't transcribe during a recording or another import",
+          "note.originalLabel": "Transcript",
+          "note.englishLabel": "English translation, read by inference",
+          "note.retranslate": "Translate again",
+          "note.retranslated": "Translated again. Save to keep the changes.",
+          "note.retranslateFailed": "Could not translate the transcript",
           "tagline.line1": "Cause of Death",
           "tagline.line2": "Determination Assistant",
           "onboard.eyebrow": "BEFORE YOU BEGIN",
@@ -4711,7 +4750,7 @@
             "No data leaves this device. No sign-in required.",
           "idle.begin": "Start recording",
           "idle.docsHeading": "Add the case documents",
-          "idle.docsChoose": "Choose clinical notes, PDFs or photos, or drop them here",
+          "idle.docsChoose": "Choose clinical notes, PDFs, photos or audio recordings, or drop them here",
           "idle.dictateLead": "Or describe the case aloud",
           "idle.dictate": "Dictate",
           "idle.helper":
@@ -4900,9 +4939,9 @@
           "common.checkSettings": "Angalia mipangilio",
           "common.seeAll": "Ona zote",
           "common.history": "Historia",
-          "note.upload": "Pakia maelezo",
+          "note.upload": "Pakia faili",
           "note.run": "Endesha uchambuzi",
-          "note.dropHint": "Dondosha maelezo ya kliniki, PDF au picha hapa",
+          "note.dropHint": "Dondosha maelezo ya kliniki, PDF, picha au rekodi za sauti hapa",
           "note.type": "Andika maelezo",
           "note.placeholder": "Andika maelezo ya kliniki ya kesi hii",
           "note.cancel": "Ghairi",
@@ -4917,6 +4956,19 @@
           "note.saveEdit": "Hifadhi mabadiliko",
           "note.ocrTitle": "Maandishi yamesomwa kutoka kwenye picha kwa OCR. Gusa ili kuyakagua au kuyasahihisha.",
           "note.editTitle": "Gusa ili kuona au kuhariri maandishi",
+          "note.transcribing": "Inanakili…",
+          "note.audioTag": "Sauti",
+          "note.audioTitle": "Imenakiliwa kutoka kwenye rekodi ya sauti. Gusa ili kuikagua au kuisahihisha.",
+          "note.audioFallback": "Zana ya unakili wa moja kwa moja haiwezi kunakili faili, kwa hiyo modeli ya Whisper ilitumika badala yake.",
+          "note.notTranslated": "Haikuweza kutafsiriwa: maandishi ni nakala asili.",
+          "note.audioUnreadable": "Imeshindwa kusoma faili hii ya sauti",
+          "note.noSpeech": "Hakuna usemi uliopatikana katika rekodi hii",
+          "note.audioBusy": "Haiwezekani kunakili wakati rekodi inaendelea au faili nyingine inaingizwa",
+          "note.originalLabel": "Maandishi",
+          "note.englishLabel": "Tafsiri ya Kiingereza, inayotumiwa na uchambuzi",
+          "note.retranslate": "Tafsiri tena",
+          "note.retranslated": "Imetafsiriwa tena. Hifadhi ili mabadiliko yabaki.",
+          "note.retranslateFailed": "Imeshindwa kutafsiri maandishi",
           "tagline.line1": "Sababu ya Kifo",
           "tagline.line2": "Msaidizi wa Uamuzi",
           "onboard.eyebrow": "KABLA HUJAANZA",
@@ -4933,7 +4985,7 @@
             "Hakuna data inayotoka kwenye kifaa hiki. Hakuna kuingia kunakohitajika.",
           "idle.begin": "Anza kurekodi",
           "idle.docsHeading": "Ongeza nyaraka za kesi",
-          "idle.docsChoose": "Chagua maelezo ya kliniki, PDF au picha, au ziangushe hapa",
+          "idle.docsChoose": "Chagua maelezo ya kliniki, PDF, picha au rekodi za sauti, au ziangushe hapa",
           "idle.dictateLead": "Au eleza kesi kwa sauti",
           "idle.dictate": "Imla",
           "idle.helper":
@@ -5122,9 +5174,9 @@
           "common.checkSettings": "Vérifier les paramètres",
           "common.seeAll": "Tout voir",
           "common.history": "Historique",
-          "note.upload": "Importer une note",
+          "note.upload": "Importer un fichier",
           "note.run": "Lancer l'inférence",
-          "note.dropHint": "Déposez ici des notes cliniques, PDF ou photos",
+          "note.dropHint": "Déposez ici des notes cliniques, PDF, photos ou enregistrements audio",
           "note.type": "Saisir une note",
           "note.placeholder": "Saisissez des notes cliniques pour ce cas",
           "note.cancel": "Annuler",
@@ -5139,6 +5191,19 @@
           "note.saveEdit": "Enregistrer",
           "note.ocrTitle": "Texte lu sur l'image par OCR. Touchez pour le vérifier ou le corriger.",
           "note.editTitle": "Touchez pour voir ou modifier le texte",
+          "note.transcribing": "Transcription en cours…",
+          "note.audioTag": "Audio",
+          "note.audioTitle": "Transcrit à partir d'un enregistrement audio. Touchez pour le vérifier ou le corriger.",
+          "note.audioFallback": "Le transcripteur en direct ne peut pas transcrire de fichiers ; un modèle Whisper a donc été utilisé à la place.",
+          "note.notTranslated": "Traduction impossible : le texte est la transcription d'origine.",
+          "note.audioUnreadable": "Impossible de lire ce fichier audio",
+          "note.noSpeech": "Aucune parole détectée dans cet enregistrement",
+          "note.audioBusy": "Impossible de transcrire pendant un enregistrement ou l'importation d'un autre fichier",
+          "note.originalLabel": "Transcription",
+          "note.englishLabel": "Traduction anglaise, lue par l'inférence",
+          "note.retranslate": "Traduire à nouveau",
+          "note.retranslated": "Traduit à nouveau. Enregistrez pour conserver les modifications.",
+          "note.retranslateFailed": "Impossible de traduire la transcription",
           "tagline.line1": "Cause du décès",
           "tagline.line2": "Assistant de détermination",
           "onboard.eyebrow": "AVANT DE COMMENCER",
@@ -5156,7 +5221,7 @@
             "Aucune donnée ne quitte cet appareil. Aucune connexion requise.",
           "idle.begin": "Commencer l'enregistrement",
           "idle.docsHeading": "Ajoutez les documents du cas",
-          "idle.docsChoose": "Choisissez des notes cliniques, des PDF ou des photos, ou déposez-les ici",
+          "idle.docsChoose": "Choisissez des notes cliniques, des PDF, des photos ou des enregistrements audio, ou déposez-les ici",
           "idle.dictateLead": "Ou décrivez le cas à voix haute",
           "idle.dictate": "Dicter",
           "idle.helper":
@@ -5347,9 +5412,9 @@
           "common.checkSettings": "مراجعة الإعدادات",
           "common.seeAll": "عرض الكل",
           "common.history": "السجل",
-          "note.upload": "رفع ملاحظة",
+          "note.upload": "رفع ملف",
           "note.run": "تشغيل الاستدلال",
-          "note.dropHint": "أفلت هنا الملاحظات السريرية أو ملفات PDF أو الصور",
+          "note.dropHint": "أفلت هنا الملاحظات السريرية أو ملفات PDF أو الصور أو التسجيلات الصوتية",
           "note.type": "كتابة ملاحظة",
           "note.placeholder": "اكتب ملاحظات سريرية لهذه الحالة",
           "note.cancel": "إلغاء",
@@ -5364,6 +5429,19 @@
           "note.saveEdit": "حفظ التغييرات",
           "note.ocrTitle": "نص مقروء من الصورة بتقنية OCR. اضغط للتحقق منه أو تصحيحه.",
           "note.editTitle": "اضغط لعرض النص أو تعديله",
+          "note.transcribing": "جارٍ النسخ…",
+          "note.audioTag": "صوت",
+          "note.audioTitle": "نص منسوخ من تسجيل صوتي. اضغط للتحقق منه أو تصحيحه.",
+          "note.audioFallback": "لا يمكن لأداة النسخ المباشر نسخ الملفات، لذا استُخدم نموذج Whisper بدلًا منها.",
+          "note.notTranslated": "تعذّرت الترجمة: النص هو النص المنسوخ الأصلي.",
+          "note.audioUnreadable": "تعذّرت قراءة هذا الملف الصوتي",
+          "note.noSpeech": "لم يتم العثور على أي كلام في هذا التسجيل",
+          "note.audioBusy": "لا يمكن النسخ أثناء التسجيل أو استيراد ملف آخر",
+          "note.originalLabel": "النص المنسوخ",
+          "note.englishLabel": "الترجمة الإنجليزية، التي يقرؤها الاستدلال",
+          "note.retranslate": "إعادة الترجمة",
+          "note.retranslated": "أُعيدت الترجمة. احفظ للإبقاء على التغييرات.",
+          "note.retranslateFailed": "تعذّرت ترجمة النص المنسوخ",
           "tagline.line1": "سبب الوفاة",
           "tagline.line2": "مساعد التحديد",
           "onboard.eyebrow": "قبل البدء",
@@ -5379,7 +5457,7 @@
             "لا تغادر أي بيانات هذا الجهاز. لا يلزم تسجيل الدخول.",
           "idle.begin": "ابدأ التسجيل",
           "idle.docsHeading": "أضف مستندات الحالة",
-          "idle.docsChoose": "اختر ملاحظات سريرية أو ملفات PDF أو صورًا، أو أفلتها هنا",
+          "idle.docsChoose": "اختر ملاحظات سريرية أو ملفات PDF أو صورًا أو تسجيلات صوتية، أو أفلتها هنا",
           "idle.dictateLead": "أو صف الحالة بصوتك",
           "idle.dictate": "إملاء",
           "idle.helper":
@@ -5564,9 +5642,9 @@
           "common.checkSettings": "সেটিংস দেখুন",
           "common.seeAll": "সব দেখুন",
           "common.history": "ইতিহাস",
-          "note.upload": "নোট আপলোড করুন",
+          "note.upload": "ফাইল আপলোড করুন",
           "note.run": "অনুমান চালান",
-          "note.dropHint": "ক্লিনিক্যাল নোট, PDF বা ছবি এখানে ছাড়ুন",
+          "note.dropHint": "ক্লিনিক্যাল নোট, PDF, ছবি বা অডিও রেকর্ডিং এখানে ছাড়ুন",
           "note.type": "নোট লিখুন",
           "note.placeholder": "এই কেসের জন্য ক্লিনিক্যাল নোট লিখুন",
           "note.cancel": "বাতিল",
@@ -5581,6 +5659,19 @@
           "note.saveEdit": "পরিবর্তন সংরক্ষণ করুন",
           "note.ocrTitle": "ছবি থেকে OCR দিয়ে পড়া লেখা। যাচাই বা সংশোধন করতে ট্যাপ করুন।",
           "note.editTitle": "লেখা দেখতে বা সম্পাদনা করতে ট্যাপ করুন",
+          "note.transcribing": "প্রতিলিপি তৈরি হচ্ছে…",
+          "note.audioTag": "অডিও",
+          "note.audioTitle": "অডিও রেকর্ডিং থেকে প্রতিলিপি করা। যাচাই বা সংশোধন করতে ট্যাপ করুন।",
+          "note.audioFallback": "লাইভ ট্রান্সক্রাইবার ফাইল থেকে প্রতিলিপি তৈরি করতে পারে না, তাই এর পরিবর্তে Whisper মডেল ব্যবহার করা হয়েছে।",
+          "note.notTranslated": "অনুবাদ করা যায়নি: লেখাটি মূল প্রতিলিপি।",
+          "note.audioUnreadable": "এই অডিও ফাইলটি পড়া যায়নি",
+          "note.noSpeech": "এই রেকর্ডিংয়ে কোনো কথা পাওয়া যায়নি",
+          "note.audioBusy": "রেকর্ডিং চলাকালীন বা অন্য কোনো ফাইল ইমপোর্ট করার সময় প্রতিলিপি তৈরি করা যাবে না",
+          "note.originalLabel": "প্রতিলিপি",
+          "note.englishLabel": "ইংরেজি অনুবাদ, যা অনুমানে ব্যবহৃত হয়",
+          "note.retranslate": "আবার অনুবাদ করুন",
+          "note.retranslated": "আবার অনুবাদ করা হয়েছে। পরিবর্তন রাখতে সংরক্ষণ করুন।",
+          "note.retranslateFailed": "প্রতিলিপি অনুবাদ করা যায়নি",
           "tagline.line1": "মৃত্যুর কারণ",
           "tagline.line2": "নির্ধারণ সহকারী",
           "onboard.eyebrow": "শুরু করার আগে",
@@ -5598,7 +5689,7 @@
             "কোনো ডেটা এই ডিভাইস ছেড়ে যায় না। সাইন-ইন লাগে না।",
           "idle.begin": "রেকর্ডিং শুরু করুন",
           "idle.docsHeading": "কেসের নথি যোগ করুন",
-          "idle.docsChoose": "ক্লিনিক্যাল নোট, PDF বা ছবি বেছে নিন, অথবা এখানে ছেড়ে দিন",
+          "idle.docsChoose": "ক্লিনিক্যাল নোট, PDF, ছবি বা অডিও রেকর্ডিং বেছে নিন, অথবা এখানে ছেড়ে দিন",
           "idle.dictateLead": "অথবা কেসটি মুখে বর্ণনা করুন",
           "idle.dictate": "ডিক্টেট করুন",
           "idle.helper":
@@ -5787,9 +5878,9 @@
           "common.checkSettings": "Revisar ajustes",
           "common.seeAll": "Ver todas",
           "common.history": "Historial",
-          "note.upload": "Subir nota",
+          "note.upload": "Subir archivo",
           "note.run": "Ejecutar inferencia",
-          "note.dropHint": "Suelte aquí notas clínicas, PDF o fotos",
+          "note.dropHint": "Suelte aquí notas clínicas, PDF, fotos o grabaciones de audio",
           "note.type": "Escribir nota",
           "note.placeholder": "Escriba notas clínicas para este caso",
           "note.cancel": "Cancelar",
@@ -5804,6 +5895,19 @@
           "note.saveEdit": "Guardar cambios",
           "note.ocrTitle": "Texto leído de la imagen con OCR. Toque para revisarlo o corregirlo.",
           "note.editTitle": "Toque para ver o editar el texto",
+          "note.transcribing": "Transcribiendo…",
+          "note.audioTag": "Audio",
+          "note.audioTitle": "Transcrito de una grabación de audio. Toque para revisarlo o corregirlo.",
+          "note.audioFallback": "El transcriptor en vivo no puede transcribir archivos, así que se usó un modelo Whisper en su lugar.",
+          "note.notTranslated": "No se pudo traducir: el texto es la transcripción original.",
+          "note.audioUnreadable": "No se pudo leer este archivo de audio",
+          "note.noSpeech": "No se detectó voz en esta grabación",
+          "note.audioBusy": "No se puede transcribir mientras hay una grabación en curso o se importa otro archivo",
+          "note.originalLabel": "Transcripción",
+          "note.englishLabel": "Traducción al inglés, que lee la inferencia",
+          "note.retranslate": "Traducir de nuevo",
+          "note.retranslated": "Traducido de nuevo. Guarde para conservar los cambios.",
+          "note.retranslateFailed": "No se pudo traducir la transcripción",
           "tagline.line1": "Causa de muerte",
           "tagline.line2": "Asistente de determinación",
           "onboard.eyebrow": "ANTES DE EMPEZAR",
@@ -5821,7 +5925,7 @@
             "Ningún dato sale de este dispositivo. No se requiere inicio de sesión.",
           "idle.begin": "Empezar a grabar",
           "idle.docsHeading": "Añada los documentos del caso",
-          "idle.docsChoose": "Elija notas clínicas, PDF o fotos, o suéltelos aquí",
+          "idle.docsChoose": "Elija notas clínicas, PDF, fotos o grabaciones de audio, o suéltelos aquí",
           "idle.dictateLead": "O describa el caso en voz alta",
           "idle.dictate": "Dictar",
           "idle.helper":
@@ -6011,9 +6115,9 @@
           "common.checkSettings": "Kambela swiyimiso",
           "common.seeAll": "Vona hinkwaswo",
           "common.history": "Matimu",
-          "note.upload": "Rhumela tsalwa",
+          "note.upload": "Rhumela fayili",
           "note.run": "Kumisisa xivangelo",
-          "note.dropHint": "Wisela matsalwa ya kliniki, ti-PDF kumbe swifaniso laha",
+          "note.dropHint": "Wisela matsalwa ya kliniki, ti-PDF, swifaniso kumbe mirekhodo ya mpfumawulo laha",
           "note.type": "Tsala tsalwa",
           "note.placeholder": "Tsala matsalwa ya kliniki ya mhaka leyi",
           "note.cancel": "Khansela",
@@ -6028,6 +6132,19 @@
           "note.saveEdit": "Hlayisa ku cinca",
           "note.ocrTitle": "Matsalwa lama hlayiweke eka xifaniso hi OCR. Khoma ku ma kambela kumbe ku ma lulamisa.",
           "note.editTitle": "Khoma ku vona kumbe ku lulamisa matsalwa",
+          "note.transcribing": "Ku tsala mbulavulo…",
+          "note.audioTag": "Mpfumawulo",
+          "note.audioTitle": "Mbulavulo wu tsariwile ku suka eka rhekhodo ya mpfumawulo. Khoma ku wu kambela kumbe ku wu lulamisa.",
+          "note.audioFallback": "Xitirhisiwa xo tsala mbulavulo hi nkarhi wa xiviri a xi koti ku tsala tifayili, kutani ku tirhisiwe modlele wa Whisper ematshan'wini ya xona.",
+          "note.notTranslated": "A swi kotekanga ku hundzuluxela: tsalwa leri i tsalwa ra mbulavulo ra masungulo.",
+          "note.audioUnreadable": "A swi kotekanga ku hlaya fayili leyi ya mpfumawulo",
+          "note.noSpeech": "A ku kumekanga mbulavulo eka rhekhodo leyi",
+          "note.audioBusy": "A swi koteki ku tsala mbulavulo loko ku rhekhodiwa kumbe loko ku nghenisiwa fayili yin'wana",
+          "note.originalLabel": "Tsalwa ra mbulavulo",
+          "note.englishLabel": "Vuhundzuluxeri bya Xinghezi, lebyi tirhisiwaka hi nkumbetelo",
+          "note.retranslate": "Hundzuluxela nakambe",
+          "note.retranslated": "Swi hundzuluxeriwe nakambe. Hlayisa leswaku ku cinca ku tshama.",
+          "note.retranslateFailed": "A swi kotekanga ku hundzuluxela tsalwa ra mbulavulo",
           "tagline.line1": "Mupfuni wo kumisisa",
           "tagline.line2": "xivangelo xa rifu",
           "onboard.eyebrow": "U NGA SI SUNGULA",
@@ -6045,7 +6162,7 @@
             "A ku na vuxokoxoko lebyi humaka eka xitirhisiwa lexi. A swi laveki ku nghena.",
           "idle.begin": "Sungula ku rhekhoda",
           "idle.docsHeading": "Engetela matsalwa ya mhaka",
-          "idle.docsChoose": "Hlawula matsalwa ya kliniki, ti-PDF kumbe swifaniso, kumbe u swi wisela laha",
+          "idle.docsChoose": "Hlawula matsalwa ya kliniki, ti-PDF, swifaniso kumbe mirekhodo ya mpfumawulo, kumbe u swi wisela laha",
           "idle.dictateLead": "Kumbe u hlamusela mhaka hi rito",
           "idle.dictate": "Vula u tsariwa",
           "idle.helper":
@@ -6238,9 +6355,9 @@
           "common.checkSettings": "Verificar configurações",
           "common.seeAll": "Ver tudo",
           "common.history": "Histórico",
-          "note.upload": "Enviar nota",
+          "note.upload": "Enviar arquivo",
           "note.run": "Executar inferência",
-          "note.dropHint": "Arraste notas clínicas, PDFs ou fotos para cá",
+          "note.dropHint": "Arraste notas clínicas, PDFs, fotos ou gravações de áudio para cá",
           "note.type": "Digitar nota",
           "note.placeholder": "Digite as notas clínicas deste caso",
           "note.cancel": "Cancelar",
@@ -6256,6 +6373,19 @@
           "note.ocrTitle":
             "Texto lido da imagem por OCR. Toque para conferir ou corrigir.",
           "note.editTitle": "Toque para ver ou editar o texto",
+          "note.transcribing": "Transcrevendo…",
+          "note.audioTag": "Áudio",
+          "note.audioTitle": "Transcrito de uma gravação de áudio. Toque para conferir ou corrigir.",
+          "note.audioFallback": "O transcritor ao vivo não consegue transcrever arquivos, então foi usado um modelo Whisper no lugar.",
+          "note.notTranslated": "Não foi possível traduzir: o texto é a transcrição original.",
+          "note.audioUnreadable": "Não foi possível ler este arquivo de áudio",
+          "note.noSpeech": "Nenhuma fala encontrada nesta gravação",
+          "note.audioBusy": "Não é possível transcrever durante uma gravação ou outra importação",
+          "note.originalLabel": "Transcrição",
+          "note.englishLabel": "Tradução para o inglês, lida pela inferência",
+          "note.retranslate": "Traduzir novamente",
+          "note.retranslated": "Traduzido novamente. Salve para manter as alterações.",
+          "note.retranslateFailed": "Não foi possível traduzir a transcrição",
           "tagline.line1": "Causa da morte",
           "tagline.line2": "Assistente de determinação",
           "onboard.eyebrow": "ANTES DE COMEÇAR",
@@ -6273,7 +6403,7 @@
             "Nenhum dado sai deste dispositivo. Não é preciso fazer login.",
           "idle.begin": "Iniciar gravação",
           "idle.docsHeading": "Adicione os documentos do caso",
-          "idle.docsChoose": "Escolha notas clínicas, PDFs ou fotos, ou solte-os aqui",
+          "idle.docsChoose": "Escolha notas clínicas, PDFs, fotos ou gravações de áudio, ou solte-os aqui",
           "idle.dictateLead": "Ou descreva o caso em voz alta",
           "idle.dictate": "Ditar",
           "idle.helper":
@@ -10040,24 +10170,42 @@
       const noteText = document.getElementById("noteText");
 
       const noteSaveLabel = document.querySelector("#noteSaveBtn span");
+      // The original transcript of an imported recording, shown with the
+      // English text when it was translated
+      const noteOriginal = document.getElementById("noteOriginal");
+      const noteRetranslateRow = document.getElementById("noteRetranslateRow");
+      const noteRetranslateBtn = document.getElementById("noteRetranslateBtn");
+      const noteEditorLabels = noteEditor.querySelectorAll(".note-editor-label");
       // Index of the read note whose text is being corrected, if any
       let editingNote = null;
+      // Whether the note being corrected was translated again
+      let retranslated = false;
 
       function openNoteEditor(index = null) {
         editingNote = index;
-        noteText.value = index === null ? "" : noteFiles[index].text;
+        retranslated = false;
+        const note = index === null ? null : noteFiles[index];
+        const hasOriginal = note?.original_text != null;
+        noteText.value = note ? note.text : "";
+        noteOriginal.value = hasOriginal ? note.original_text : "";
+        noteOriginal.hidden = !hasOriginal;
+        noteEditorLabels.forEach((label) => (label.hidden = !hasOriginal));
+        noteRetranslateRow.hidden = !(hasOriginal && note.language);
         noteSaveLabel.dataset.i18n =
           index === null ? "note.save" : "note.saveEdit";
         noteSaveLabel.textContent = t(noteSaveLabel.dataset.i18n);
         noteEditor.hidden = false;
-        noteText.focus();
-        noteText.setSelectionRange(0, 0);
+        const box = hasOriginal ? noteOriginal : noteText;
+        box.focus();
+        box.setSelectionRange(0, 0);
+        box.scrollTop = 0;
         noteText.scrollTop = 0;
         renderNoteCards();
       }
 
       function closeNoteEditor() {
         noteText.value = "";
+        noteOriginal.value = "";
         noteEditor.hidden = true;
         editingNote = null;
         renderNoteCards();
@@ -10073,7 +10221,12 @@
         const text = noteText.value.trim();
         if (!text || !notesAllowed()) return;
         if (editingNote !== null) {
-          noteFiles[editingNote].text = text;
+          const note = noteFiles[editingNote];
+          note.text = text;
+          if (note.original_text != null) {
+            note.original_text = noteOriginal.value.trim();
+          }
+          if (retranslated) delete note.translation_failed;
           renderNoteCards();
           closeNoteEditor();
           return;
@@ -10087,6 +10240,35 @@
         noteFiles.push({ filename, text });
         renderNoteCards();
         closeNoteEditor();
+      });
+      // Replace the English text with a translation of the corrected
+      // transcript, kept once saved
+      noteRetranslateBtn.addEventListener("click", async () => {
+        const index = editingNote;
+        const note = noteFiles[index];
+        const original = noteOriginal.value.trim();
+        if (!note || !original) return;
+        noteRetranslateBtn.disabled = true;
+        try {
+          const resp = await fetch("/translate-text", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: original, language: note.language }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail);
+          // Unless another note was opened meanwhile
+          if (editingNote === index) {
+            noteText.value = data.text;
+            retranslated = true;
+            showStatus(t("note.retranslated"), "success");
+          }
+        } catch (e) {
+          console.error("Translating the transcript failed:", e);
+          showStatus(t("note.retranslateFailed"), "danger");
+        } finally {
+          noteRetranslateBtn.disabled = false;
+        }
       });
       noteCards.addEventListener("click", (e) => {
         const btn = e.target.closest(".note-card-remove");
@@ -10131,9 +10313,11 @@
             addNote({ filename: file.name, text: await file.text() });
           } else if (/\.(pdf|png|jpe?g|webp)$/.test(name)) {
             reads.push(readDocument(file));
+          } else if (/\.(wav|mp3|m4a|ogg)$/.test(name)) {
+            reads.push(readRecording(file));
           } else {
             showStatus(
-              `Skipped "${file.name}": not a text, PDF or image file`,
+              `Skipped "${file.name}": not a text, PDF, image or audio file`,
               "warning",
             );
           }
@@ -10180,6 +10364,90 @@
         renderNoteCards();
       }
 
+      // Errors of an audio import, by the code the server gives
+      const AUDIO_ERRORS = {
+        busy: "note.audioBusy",
+        unreadable: "note.audioUnreadable",
+        no_speech: "note.noSpeech",
+      };
+
+      // The JSON objects of a newline-delimited JSON response, as they arrive
+      async function* ndjsonLines(resp) {
+        const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += value;
+          const lines = buffer.split("\n");
+          buffer = lines.pop();
+          for (const line of lines) if (line.trim()) yield JSON.parse(line);
+        }
+        if (buffer.trim()) yield JSON.parse(buffer);
+      }
+
+      // Transcribe a recording on the server, its card showing the percent
+      // done, then the transcript, translated if not in English
+      async function readRecording(file) {
+        const pending = {
+          filename: file.name,
+          audio: true,
+          progress: 0,
+          error: null,
+        };
+        pendingNotes.push(pending);
+        renderNoteCards();
+        let error = t("note.failed");
+        try {
+          const url = `/document-text?name=${encodeURIComponent(file.name)}`;
+          const resp = await fetch(url, { method: "POST", body: file });
+          if (!resp.ok) {
+            const data = await resp.json();
+            error = t(AUDIO_ERRORS[data.detail] || "note.failed");
+          } else {
+            for await (const item of ndjsonLines(resp)) {
+              if (item.progress != null) {
+                pending.progress = item.progress;
+                renderNoteCards();
+              } else if (item.error) {
+                error = t(AUDIO_ERRORS[item.error] || "note.failed");
+              } else {
+                error = null;
+                // Unless removed, or the case closed, while it was read
+                if (pendingNotes.includes(pending)) {
+                  pendingNotes.splice(pendingNotes.indexOf(pending), 1);
+                  addNote({
+                    filename: file.name,
+                    text: item.text,
+                    original_text: item.original_text,
+                    transcribed: true,
+                    language: item.language,
+                    model: item.model,
+                    fallback: item.fallback,
+                    translation_failed: item.translation_failed,
+                  });
+                }
+              }
+            }
+          }
+        } catch (e) {
+          console.error("Audio transcription failed:", e);
+        }
+        if (error) pending.error = error;
+        renderNoteCards();
+      }
+
+      // Tooltip of a read note's card
+      function noteTitle(n) {
+        if (!n.transcribed) {
+          return t(n.ocr ? "note.ocrTitle" : "note.editTitle");
+        }
+        const lines = [t("note.audioTitle")];
+        if (n.fallback) lines.push(`${t("note.audioFallback")} (${n.model})`);
+        if (n.translation_failed) lines.push(t("note.notTranslated"));
+        return lines.join("\n");
+      }
+
       function renderNoteCards() {
         const remove = (key, i) =>
           `<button type="button" class="note-card-remove" ` +
@@ -10188,11 +10456,18 @@
         const read = noteFiles.map(
           (n, i) =>
             `<span class="note-card${i === editingNote ? " editing" : ""}" ` +
-            `data-index="${i}" title="` +
-            `${escapeHtml(t(n.ocr ? "note.ocrTitle" : "note.editTitle"))}">` +
-            `<i class="bi bi-file-earmark-text"></i>` +
-            `${escapeHtml(n.filename)}` +
-            (n.ocr ? '<span class="note-card-tag">OCR</span>' : "") +
+            `data-index="${i}" title="${escapeHtml(noteTitle(n))}">` +
+            `<i class="bi ${n.transcribed ? "bi-mic" : "bi-file-earmark-text"}">` +
+            `</i>${escapeHtml(n.filename)}` +
+            (n.transcribed
+              ? `<span class="note-card-tag">${escapeHtml(t("note.audioTag"))}` +
+                `</span>`
+              : n.ocr
+                ? '<span class="note-card-tag">OCR</span>'
+                : "") +
+            (n.fallback || n.translation_failed
+              ? '<i class="bi bi-exclamation-circle"></i>'
+              : "") +
             `${remove("index", i)}</span>`,
         );
         const pending = pendingNotes.map((p, i) =>
@@ -10205,7 +10480,11 @@
             : `<span class="note-card reading">` +
               `<span class="note-card-spinner"></span>` +
               `${escapeHtml(p.filename)}<small>` +
-              `${escapeHtml(t(p.photo ? "note.readingPhoto" : "note.reading"))}` +
+              escapeHtml(
+                p.audio
+                  ? `${t("note.transcribing")} ${p.progress}%`
+                  : t(p.photo ? "note.readingPhoto" : "note.reading"),
+              ) +
               `</small></span>`,
         );
         noteCards.innerHTML = read.concat(pending).join("");

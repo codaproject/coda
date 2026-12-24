@@ -204,7 +204,8 @@ The Compose path is env-driven. The main runtime variables are:
   A case is inferred either from a voice recording or from clinical notes,
   never both. A case made from notes is stored too, keeping the notes'
   filenames and text, or only their filenames with
-  `CODA_STORAGE__STORE__NOTES=false`.
+  `CODA_STORAGE__STORE__NOTES=false`. An audio file added as a note keeps
+  its transcript and, if not in English, its translation.
   Each item can be switched off under `storage.store` in `settings.yaml`.
   [CASE_STORAGE.md](CASE_STORAGE.md) lists every file and its schema.
 - `CODA_STORAGE__BROWSE=true` lists the stored cases in History, where they
