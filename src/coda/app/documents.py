@@ -10,6 +10,10 @@ from coda.config import settings
 
 # File name endings of images read with OCR
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+# File name endings of audio recordings, transcribed in one pass
+AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".ogg")
+# Sample rate Whisper models expect
+SAMPLE_RATE = 16000
 # Scale of scanned PDF pages rendered for OCR, relative to 72 dpi
 RENDER_SCALE = 2
 OCR_PROMPT = "Text Recognition:"
@@ -52,6 +56,38 @@ def pdf_text(data):
             text = ocr_image(image.getvalue())
         texts.append(text)
     return "\n\n".join(texts), pdf is not None
+
+
+class UnreadableAudio(Exception):
+    """An audio file could not be decoded, or holds no audio."""
+
+
+def decode_audio(data):
+    """Return an audio recording as 16 kHz mono float32 samples."""
+    from faster_whisper import decode_audio as decode
+
+    try:
+        audio = decode(BytesIO(data), sampling_rate=SAMPLE_RATE)
+    except Exception as e:
+        raise UnreadableAudio(str(e)) from e
+    if not audio.size:
+        raise UnreadableAudio("No audio")
+    return audio
+
+
+def is_audio(filename):
+    """Return whether a file is an audio recording, by its name."""
+    return filename.lower().endswith(AUDIO_SUFFIXES)
+
+
+def transcribe_audio(data, transcriber, model_name, backend, language,
+                     progress=None):
+    """Return the RecordingTranscript of an audio file, see
+    coda.dialogue.batch."""
+    from coda.dialogue.batch import transcribe_recording
+
+    return transcribe_recording(transcriber, model_name, backend,
+                                decode_audio(data), language, progress)
 
 
 def document_text(data, filename):
