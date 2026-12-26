@@ -79,10 +79,20 @@ FINETUNED_MODELS = {
         decode_language="en",
         condition_on_previous_text=False,
     ),
+    "coda-twi-turbo": FinetunedWhisper(
+        ct2=Checkpoint("gyorilab/coda-whisper-twi-ct2",
+                       "d62645669e941cfb842c224a113126c788bc22fe"),
+        mlx=Checkpoint("gyorilab/coda-whisper-twi-mlx",
+                       "5fba681605e98fc22c213f18f5125de54c8ebefb"),
+        language="tw",
+        decode_language="yo",
+        condition_on_previous_text=False,
+    ),
 }
 
 # Languages the fine-tunes add beyond Whisper's own
-FINETUNED_LANGUAGES = {"ts": "Tsonga", "zu": "Zulu", "st": "Sesotho"}
+FINETUNED_LANGUAGES = {"ts": "Tsonga", "zu": "Zulu", "st": "Sesotho",
+                       "tw": "Twi"}
 
 
 def decode_options(name, language):

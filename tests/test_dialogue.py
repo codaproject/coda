@@ -115,7 +115,8 @@ def test_finetuned_models_selectable():
                                 ("anv-sot-turbo", "st"),
                                 ("coda-tso-turbo", "ts"),
                                 ("coda-zul-turbo", "zu"),
-                                ("coda-sot-turbo", "st")):
+                                ("coda-sot-turbo", "st"),
+                                ("coda-twi-turbo", "tw")):
             assert model in cls.MODELS
             assert cls.normalize_language(language) == language
 
@@ -124,6 +125,7 @@ def test_decode_options():
     assert decode_options("anv-tso-turbo", "ts") == ("sw", False)
     assert decode_options("anv-zul-turbo", "zu") == ("en", False)
     assert decode_options("coda-sot-turbo", "st") == ("en", False)
+    assert decode_options("coda-twi-turbo", "tw") == ("yo", False)
     assert decode_options("small", "ts") == ("ts", True)
     assert decode_options("small", "en") == ("en", True)
 
