@@ -19,7 +19,9 @@ TEMPERATURES = (0.0, 0.2, 0.4)
 # text is too repetitive above the first, the model unsure below the second
 MAX_COMPRESSION_RATIO = 2.4
 MIN_AVG_LOGPROB = -1.0
-# Decodes of the buffer a thread is transcribing
+SAMPLE_RATE = 16000
+# Decodes of the buffer a thread is transcribing, and whether the one it got
+# back stopped at the token limit
 DECODES = threading.local()
 
 
@@ -46,12 +48,32 @@ def decode_in_one_pass(asr):
     window instead, unless the remaining audio is longer than the threshold.
     The threshold also decides which improbable words to drop for the silence
     around them. No silence is longer or shorter than NaN.
+
+    A decode that stopped at the token limit is continued from its last word,
+    which is incomplete and timed to last until the end of the audio.
     """
     decode = asr.model
 
     def wrapper(audio, **kwargs):
-        return decode(audio, hallucination_silence_threshold=math.nan,
-                      **kwargs)
+        segments, start = [], 0
+        while True:
+            DECODES.cut_off = False
+            result = decode(audio[int(start * SAMPLE_RATE):],
+                            hallucination_silence_threshold=math.nan,
+                            **kwargs)
+            words = []
+            for segment in result["segments"]:
+                words += segment.get("words", [])
+                for part in (segment, *segment.get("words", [])):
+                    part["start"] += start
+                    part["end"] += start
+            segments += result["segments"]
+            if not DECODES.cut_off or not words or words[-1]["start"] <= start:
+                return {**result, "segments": segments}
+            start = words[-1]["start"]
+            for segment in result["segments"]:
+                segment["words"] = [word for word in segment.get("words", [])
+                                    if word["start"] < start]
 
     asr.model = wrapper
 
@@ -70,7 +92,9 @@ def best_decode(results):
 def keep_best_decode():
     """Have MLX Whisper return its best decode of a buffer when all fail.
 
-    It returns the last one instead, the one at the highest temperature.
+    It returns the last one instead, the one at the highest temperature. Also
+    notes whether the decode stopped at the token limit without repeating
+    itself, so there is speech left to decode.
     """
     from mlx_whisper.whisper import Whisper
     decode = Whisper.decode
@@ -87,12 +111,13 @@ def keep_best_decode():
         results.append(result)
         failed = result.compression_ratio > MAX_COMPRESSION_RATIO \
             or result.avg_logprob < MIN_AVG_LOGPROB
-        if not failed or options.temperature != TEMPERATURES[-1]:
-            return result
-        best = best_decode(results)
-        logger.debug("Kept the decode at temperature %.1f of %d that failed",
-                     best.temperature, len(results))
-        return best
+        if failed and options.temperature == TEMPERATURES[-1]:
+            result = best_decode(results)
+            logger.debug("Kept the decode at temperature %.1f of %d that "
+                         "failed", result.temperature, len(results))
+        DECODES.cut_off = len(result.tokens) >= self.dims.n_text_ctx // 2 \
+            and result.compression_ratio <= MAX_COMPRESSION_RATIO
+        return result
 
     wrapper.keeps_best = True
     Whisper.decode = wrapper
