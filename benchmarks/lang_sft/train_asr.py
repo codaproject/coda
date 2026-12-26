@@ -111,12 +111,16 @@ def usable(row):
 def load(patterns, text_field):
     parts = [load_dataset("parquet", data_files=sorted(glob.glob(p)),
                           split="train") for p in patterns]
-    # Some datasets have the audio itself in a column named audio_path
-    parts = [p.rename_column("audio_path", "audio")
-             if "audio_path" in p.column_names else p for p in parts]
-    parts = [p.select_columns(["audio", text_field])
-             .rename_column(text_field, "text")
-             .cast_column("audio", Audio(decode=False)) for p in parts]
+    names = {"audio": ["audio", "audio_path"],
+             "text": [text_field, "transcript", "transcription", "text"]}
+    for i, part in enumerate(parts):
+        columns = {name: next(c for c in options if c in part.column_names)
+                   for name, options in names.items()}
+        part = part.select_columns(list(columns.values()))
+        for name, column in columns.items():
+            if column != name:
+                part = part.rename_column(column, name)
+        parts[i] = part.cast_column("audio", Audio(decode=False))
     data = concatenate_datasets(parts)
     return data.filter(usable, num_proc=min(16, len(data)))
 
