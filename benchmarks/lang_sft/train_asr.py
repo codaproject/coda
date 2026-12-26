@@ -1,0 +1,138 @@
+"""Fine-tune Whisper on transcribed speech with simulated room acoustics."""
+import argparse
+import glob
+import io
+import re
+
+import numpy as np
+import soundfile as sf
+import torch
+from datasets import Audio, concatenate_datasets, load_dataset
+from transformers import (Seq2SeqTrainer, Seq2SeqTrainingArguments,
+                          WhisperForConditionalGeneration, WhisperProcessor)
+
+from audio import RATE, Room, decode
+
+MAX_SAMPLES = 30 * RATE
+
+
+class Collator:
+    """Decode, augment and featurize a batch.
+
+    Short neighbors are joined up to 30 seconds, so a window holds several
+    turns with pauses, as in an interview.
+    """
+
+    def __init__(self, processor, prefix, room, clean, join):
+        self.processor, self.prefix, self.room = processor, prefix, room
+        self.clean, self.join = clean, join
+
+    def __call__(self, rows):
+        rng = np.random.default_rng(torch.randint(2 ** 31, (1,)).item())
+        clips = [(decode(r["audio"]["bytes"]), clean_text(r["text"]))
+                 for r in rows]
+        joined = []
+        for audio, text in clips:
+            if joined and rng.random() < self.join and \
+                    len(joined[-1][0]) + len(audio) + RATE < MAX_SAMPLES:
+                pause = np.zeros(rng.integers(RATE // 5, RATE), np.float32)
+                joined[-1] = (np.concatenate([joined[-1][0], pause, audio]),
+                              f"{joined[-1][1]} {text}")
+            else:
+                joined.append((audio, text))
+        audios, labels = [], []
+        for audio, text in joined:
+            if rng.random() > self.clean:
+                voice = clips[rng.integers(len(clips))][0] \
+                    if rng.random() < 0.2 else None
+                audio = self.room(audio, rng, voice)
+            audios.append(audio)
+            ids = self.processor.tokenizer(
+                text, add_special_tokens=False).input_ids
+            labels.append(self.prefix + ids[:440] +
+                          [self.processor.tokenizer.eos_token_id])
+        features = self.processor.feature_extractor(
+            audios, sampling_rate=RATE, return_tensors="pt",
+            return_attention_mask=False).input_features
+        width = max(map(len, labels))
+        labels = torch.tensor([x + [-100] * (width - len(x))
+                               for x in labels])
+        decoder = labels[:, :-1].masked_fill(
+            labels[:, :-1] == -100, self.processor.tokenizer.eos_token_id)
+        targets = labels[:, 1:].clone()
+        # The language and task tokens are given at inference
+        targets[:, :len(self.prefix) - 1] = -100
+        return {"input_features": features, "decoder_input_ids": decoder,
+                "labels": targets}
+
+
+def clean_text(text):
+    """Drop transcriber marks such as [pause] and spelled-out underscores."""
+    return " ".join(re.sub(r"\[[^\]]*\]", " ", text or "")
+                    .replace("_", "").split())
+
+
+def usable(row):
+    """Return whether a clip is fully transcribed and fits one window."""
+    return "[?]" not in (row["text"] or "") and \
+        bool(clean_text(row["text"])) and \
+        sf.info(io.BytesIO(row["audio"]["bytes"])).duration <= 30
+
+
+def load(patterns, text_field):
+    parts = [load_dataset("parquet", data_files=sorted(glob.glob(p)),
+                          split="train") for p in patterns]
+    parts = [p.select_columns(["audio", text_field])
+             .rename_column(text_field, "text")
+             .cast_column("audio", Audio(decode=False)) for p in parts]
+    data = concatenate_datasets(parts)
+    return data.filter(usable, num_proc=min(16, len(data)))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", default="openai/whisper-large-v3-turbo")
+    parser.add_argument("--train", nargs="+", required=True)
+    parser.add_argument("--text-field", default="transcription")
+    parser.add_argument("--language", required=True,
+                        help="Whisper language token to train with")
+    parser.add_argument("--rooms", required=True)
+    parser.add_argument("--clean", type=float, default=0.3)
+    parser.add_argument("--join", type=float, default=0.3)
+    parser.add_argument("--epochs", type=float, default=3)
+    parser.add_argument("--max-steps", type=int, default=-1)
+    parser.add_argument("--lr", type=float, default=2e-5)
+    parser.add_argument("--batch", type=int, default=32)
+    parser.add_argument("--workers", type=int, default=24)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+
+    processor = WhisperProcessor.from_pretrained(
+        "openai/whisper-large-v3-turbo")
+    convert = processor.tokenizer.convert_tokens_to_ids
+    prefix = convert(["<|startoftranscript|>", f"<|{args.language}|>",
+                      "<|transcribe|>", "<|notimestamps|>"])
+    model = WhisperForConditionalGeneration.from_pretrained(
+        args.model, dtype=torch.float32, attn_implementation="sdpa")
+    model.config.apply_spec_augment = True
+    model.config.mask_time_prob = 0.05
+    model.config.mask_feature_prob = 0.05
+    data = load(args.train, args.text_field)
+    print(len(data), "clips", flush=True)
+    trainer = Seq2SeqTrainer(
+        model=model,
+        args=Seq2SeqTrainingArguments(
+            output_dir=args.output, num_train_epochs=args.epochs,
+            max_steps=args.max_steps, learning_rate=args.lr,
+            per_device_train_batch_size=args.batch, warmup_steps=200,
+            lr_scheduler_type="cosine", weight_decay=0.01, bf16=True,
+            tf32=True, optim="adamw_torch_fused", logging_steps=25,
+            save_steps=1000, save_total_limit=1, report_to=[],
+            dataloader_num_workers=args.workers,
+            remove_unused_columns=False),
+        data_collator=Collator(processor, prefix, Room(args.rooms),
+                               args.clean, args.join),
+        train_dataset=data)
+    trainer.train()
+    model.half().save_pretrained(args.output)
+    processor.save_pretrained(args.output)

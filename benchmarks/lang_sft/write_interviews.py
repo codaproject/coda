@@ -1,0 +1,119 @@
+"""Write English verbal autopsy passages and translate them to train on.
+
+Each passage is a piece of an invented interview. Its translation, paired
+with the English, teaches a model the words relatives use for illness and
+death. A translation is kept only if another model translates it back to
+something close to the original.
+"""
+import argparse
+import csv
+import json
+import random
+
+from sacrebleu import sentence_chrf
+from vllm import LLM, SamplingParams
+
+from translate import NAMES
+
+AGES = ["a newborn", "an infant", "a two-year-old", "a seven-year-old",
+        "a teenager", "a 30-year-old", "a 45-year-old", "a 60-year-old",
+        "a 75-year-old", "a 90-year-old"]
+SPEAKERS = ["mother", "father", "grandmother", "daughter", "son", "wife",
+            "husband", "sister", "uncle", "neighbor", "grandchild"]
+TOPICS = ["how the illness started and how long it lasted",
+          "fever, chills, headache or stiff neck",
+          "cough, sputum, blood, chest pain or breathing",
+          "diarrhea, vomiting, appetite, drinking or dehydration",
+          "swelling of the legs, belly, face or whole body, and urine",
+          "pain, weakness, weight loss, or being unable to walk or speak",
+          "rash, wounds, itching, yellow eyes or pale skin",
+          "fits, confusion, sleepiness or loss of consciousness",
+          "visits to a traditional healer, herbs, bark, or cuts in the skin",
+          "refusing or failing to reach the clinic, transport and money",
+          "clinic visits, pills, injections, tests, HIV, TB or sugar",
+          "pregnancy, labor, bleeding, or the baby at birth and feeding",
+          "falls, burns, bites, drowning, traffic accidents or violence",
+          "alcohol, tobacco, and illnesses the person had for years",
+          "the last days, the last hours and where the person died",
+          "symptoms the person did not have"]
+FORMS = ["one relative telling it without interruption, in 3 to 6 sentences",
+         "one or two very short answers",
+         "an interviewer's question and the relative's answer",
+         "the interviewer's introduction, thanks, or a single question",
+         "a hesitant relative who corrects a date, a duration or a number"]
+WRITE = """\
+Write a piece of the transcript of an interview about how someone died, held \
+in a village in {place}. It is about {age} who died of {cause}, and the \
+relative speaking is the {speaker}. This piece covers {topic}. Form: {form}.
+
+Use plain spoken English with everyday words, concrete details, and local \
+habits. Say what did not happen as well as what did. Write only the words \
+spoken, with no speaker labels, names, quotation marks or stage directions."""
+TRANSLATE = ("Translate the following sentence from {source} to {target}."
+             "\n\n{source}: {text}\n{target}:")
+PLACES = {"ts": "Limpopo, South Africa", "zu": "KwaZulu-Natal, South Africa",
+          "st": "the Free State, South Africa", "tw": "central Ghana"}
+
+
+def chat(llm, prompts, **options):
+    outputs = llm.chat([[{"role": "user", "content": p}] for p in prompts],
+                       SamplingParams(max_tokens=600, **options),
+                       chat_template_kwargs={"enable_thinking": False})
+    return [o.outputs[0].text.strip() for o in outputs]
+
+
+def write(llm, count, causes):
+    rng = random.Random(0)
+    rows = [{"lang": lang, "kind": "interview", "id": f"{lang}-{i}"}
+            for lang in NAMES for i in range(count)]
+    prompts = [WRITE.format(
+        place=PLACES[row["lang"]], age=rng.choice(AGES),
+        cause=rng.choice(causes), speaker=rng.choice(SPEAKERS),
+        topic=rng.choice(TOPICS), form=rng.choice(FORMS)) for row in rows]
+    texts = chat(llm, prompts, temperature=1.0, top_p=0.95)
+    return [{**row, "english": " ".join(text.split())}
+            for row, text in zip(rows, texts)]
+
+
+def translate(llm, rows):
+    texts = chat(llm, [TRANSLATE.format(
+        source="English", target=NAMES[r["lang"]], text=r["english"])
+        for r in rows], temperature=0)
+    return [{**row, "source": text} for row, text in zip(rows, texts)]
+
+
+def check(llm, rows):
+    """Add how close each translation comes to the English when reversed."""
+    texts = chat(llm, [TRANSLATE.format(
+        source=NAMES[r["lang"]], target="English", text=r["source"])
+        for r in rows], temperature=0)
+    return [{**row, "back": text, "agreement":
+             sentence_chrf(text, [row["english"]]).score}
+            for row, text in zip(rows, texts)]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("step", choices=["write", "translate", "check"])
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--input", help="Output of the previous step")
+    parser.add_argument("--causes", help="WHO VA cause list for writing")
+    parser.add_argument("--count", type=int, default=12000,
+                        help="Passages per language")
+    parser.add_argument("--vllm-args", type=json.loads, default={})
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    llm = LLM(model=args.model, max_model_len=4096,
+              gpu_memory_utilization=0.9, **args.vllm_args)
+    if args.step == "write":
+        with open(args.causes) as file:
+            # Rows without codes are group headings
+            causes = [row["who_va_name"] for row in csv.DictReader(file)
+                      if row["icd10_codes"]]
+        rows = write(llm, args.count, causes)
+    else:
+        rows = [json.loads(line) for line in open(args.input)]
+        rows = {"translate": translate, "check": check}[args.step](llm, rows)
+    with open(args.output, "w") as out:
+        for row in rows:
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
