@@ -13,7 +13,9 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
+from coda.inference.champs_prompted import who_answers
 from coda.inference.champs_prompted.base_agent import read_prompt
+from coda.inference.champs_prompted.who_answers import NON_ANSWERS
 
 logger = logging.getLogger(__name__)
 
@@ -207,8 +209,6 @@ def is_negated(evidence):
     return bool(NEGATIONS & set(words(evidence).split()))
 
 
-# Choices that give no answer
-NON_ANSWERS = {"dk", "ref"}
 UNKNOWN = "unknown"
 # Answer to a question asked whose reply gives no form answer
 NO_ANSWER = "no_answer"
@@ -285,14 +285,16 @@ class WhoQuestions:
     """WHO VA 2016 question policy and answer coding shared by interviews."""
 
     def __init__(self, policy, llm_client, skip_logic=True,
-                 review_of_systems=False, probabilities="llm", region=None):
+                 review_of_systems=False, probabilities="llm", region=None,
+                 answer_client=None):
         """Load the policy and the form.
 
         With review_of_systems, open review-of-systems questions come
         before the policy's. The probabilities are the agent's with llm, or
         the LightGBM model's with lightgbm. The region gives the LightGBM
         model the mortality, high, low or very_low, of hiv and malaria where
-        the deaths happen.
+        the deaths happen. The answer client, if given, runs a fine-tuned
+        model that codes the answers instead of the LLM.
         """
         from codalg.interview import BAQPolicy, VOIPolicy
         from codalg.questionnaires import Questionnaire
@@ -327,6 +329,9 @@ class WhoQuestions:
         self.common_words = {w for w, n in counts.items()
                              if n > MAX_TOPIC_WORD_QUESTIONS}
         self.llm_client = llm_client
+        self.answer_client = answer_client
+        self.coded_fields = self.fields.loc[
+            [q for q in self.policy.questions if q not in self.calculated]]
         self.skip_logic = skip_logic
         self.review_of_systems = review_of_systems
         self.region = {REGION_FIELDS[name]: REGION_VALUES[value]
@@ -362,6 +367,25 @@ class WhoQuestions:
         )
         if response.get("api_failed"):
             raise RuntimeError("Answer coding failed after retries")
+        return self.checked_answers(text, questions, response)
+
+    def code_new_answers(self, numbered, start):
+        """Return the form values found in the sentences from start onward.
+
+        The answer client's model codes all questions at once.
+        """
+        reply = self.answer_client.call(
+            who_answers.user_prompt(self.coded_fields, numbered, start),
+            system_prompt=who_answers.SYSTEM_PROMPT)
+        found = who_answers.parse_reply(reply, self.coded_fields, numbered)
+        return self.checked_answers("\n".join(numbered), found, found)
+
+    def checked_answers(self, text, questions, response):
+        """Return the valid form values in an LLM response.
+
+        Skip values whose quote is not in the text, and "no" values whose
+        quote has no negation.
+        """
         values = {}
         for question in questions:
             item = response.get(question)
@@ -407,13 +431,18 @@ class WhoInterview:
         self.interview.asked_questions[calculated] = True
         self.ages = {}
         self.causes = {}
+        # Transcript sentences the answer client's model has coded
+        self.sentences = []
+        # Values coded for questions the skip logic does not allow yet
+        self.held = {}
 
     def update(self, text, profile, causes, num_questions):
         """Code the answers in the text and return the next questions.
 
-        Only the best-ranked questions are coded, so that those suggested
-        are not already answered, along with the form questions of the
-        review-of-systems questions suggested. Return the open
+        The answer client's model codes every question. Without it, or when it
+        fails, the LLM codes only the best-ranked questions, so that those
+        suggested are not already answered, along with the form questions of
+        the review-of-systems questions suggested. Return the open
         review-of-systems questions followed by the labels of the best
         questions, and whether the policy would stop asking. A question asked
         without a form answer gets its don't know choice, or stays without
@@ -424,7 +453,74 @@ class WhoInterview:
         self.causes = causes
         if self.probabilities() is None:
             return [], False
+        if self.code_new_sentences(text):
+            ranked, stop = self.rank()
+        else:
+            ranked, stop = self.code_best_questions(text, num_questions)
+        reviews = [question for question, _, _ in
+                   self.open_reviews(text, ranked)]
+        labels = reviews + list(self.questions.fields["label"][ranked])
+        return labels[:num_questions], stop and not reviews
+
+    def code_new_sentences(self, text):
+        """Code the answers in the sentences added or changed.
+
+        Return whether the answer client's model could code them.
+        """
+        if self.questions.answer_client is None:
+            return False
+        numbered = who_answers.sentences(text)
+        start = who_answers.first_new_sentence(self.sentences, numbered)
+        if start <= len(numbered):
+            try:
+                values = self.questions.code_new_answers(numbered, start)
+            except RuntimeError:
+                logger.exception("The answer model failed, the LLM codes "
+                                 "the answers instead")
+                return False
+            self.held = values | self.held
+        self.record_allowed()
+        self.sentences = numbered
+        return True
+
+    def record_allowed(self):
+        """Record the held values of questions the skip logic allows.
+
+        Recorded values can allow more questions.
+        """
+        while self.held:
+            allowed = self.allowed()
+            values = {q: v for q, v in self.held.items() if allowed[q]}
+            if not values:
+                break
+            self.record(values)
+            self.held = {q: v for q, v in self.held.items()
+                         if q not in values}
+
+    def allowed(self):
+        """Return whether the skip logic allows each question."""
+        if self.interview.rules is None:
+            return pd.Series(True, self.interview.asked_questions.columns)
+        return self.interview.rules.eligible_questions(
+            self.interview.features).loc[CASE]
+
+    def record(self, values):
+        """Record coded values.
+
+        A no_answer is stored as don't know if the form has that choice.
+        """
         fields = self.questions.fields
+        values = {q: dont_know(fields.loc[q]) if v == NO_ANSWER else v
+                  for q, v in values.items()}
+        unknown = [q for q, v in values.items() if v is None]
+        self.interview.record(
+            pd.Series(unknown, index=[CASE] * len(unknown), dtype=object),
+            pd.DataFrame({q: [v] for q, v in values.items()
+                          if v is not None},
+                         index=[CASE], dtype=object))
+
+    def code_best_questions(self, text, num_questions):
+        """Code the best questions, return those open and whether to stop."""
         coded = set()
         for _ in range(MAX_ROUNDS):
             ranked, stop = self.rank()
@@ -440,20 +536,10 @@ class WhoInterview:
             values = self.questions.code_answers(text, questions)
             if not values:
                 break
-            values = {q: dont_know(fields.loc[q]) if v == NO_ANSWER else v
-                      for q, v in values.items()}
-            unknown = [q for q, v in values.items() if v is None]
-            self.interview.record(
-                pd.Series(unknown, index=[CASE] * len(unknown), dtype=object),
-                pd.DataFrame({q: [v] for q, v in values.items()
-                              if v is not None},
-                             index=[CASE], dtype=object))
+            self.record(values)
         else:
             ranked, stop = self.rank()
-        reviews = [question for question, _, _ in
-                   self.open_reviews(text, ranked)]
-        labels = reviews + list(fields["label"][ranked])
-        return labels[:num_questions], stop and not reviews
+        return ranked, stop
 
     def open_reviews(self, text, ranked):
         """Return the open review-of-systems questions.
@@ -505,10 +591,7 @@ class WhoInterview:
         policy = self.questions.policy
         probabilities = self.probabilities()
         asked = self.interview.asked_questions
-        is_open = ~asked.loc[CASE]
-        if self.interview.rules is not None:
-            is_open &= self.interview.rules.eligible_questions(
-                self.interview.features).loc[CASE]
+        is_open = ~asked.loc[CASE] & self.allowed()
         labels = self.questions.fields["label"]
         # Entry fields that follow a question have non-question labels
         questions = [q for q in is_open.index[is_open] if q not in BACKGROUND

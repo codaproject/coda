@@ -298,6 +298,14 @@ CODA_INFERENCE__CHAMPS_PROMPTED__CODING=icd11
 CODA_INFERENCE__QUESTION_SELECTION=voi
 ```
 
+The form answers in the transcript are coded with a fine-tuned Qwen3-1.7B
+model in Ollama, or by prompting the inference LLM if that model is not
+installed. To always prompt the inference LLM:
+
+```bash
+CODA_INFERENCE__QUESTION_ANSWER_MODEL=
+```
+
 The RAG grounder has its own provider and model settings. They default to
 OpenAI with `gpt-4o-mini` and are used only when RAG is selected in the app:
 

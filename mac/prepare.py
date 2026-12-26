@@ -3,8 +3,9 @@
 Pulls the profile's Ollama models that are missing and loads its speech model
 once, which caches it, along with its translation model for a non-English
 profile and the WHO VA questionnaire when the profile selects questions with
-it. With the argument ``ollama``, only pulls the Ollama models. A
-``HF_TOKEN`` in the environment is saved for later starts.
+it, for which the fine-tuned answer model is optional. With the argument
+``ollama``, only pulls the Ollama models. A ``HF_TOKEN`` in the environment is
+saved for later starts.
 """
 import os
 import subprocess
@@ -23,12 +24,25 @@ def ollama_models():
     return models
 
 
+def pull(model, check=True):
+    """Download an Ollama model if missing and return whether it is there."""
+    if not subprocess.run(["ollama", "show", model],
+                          capture_output=True).returncode:
+        return True
+    print(f"Downloading {model}...", flush=True)
+    return not subprocess.run(["ollama", "pull", model],
+                              check=check).returncode
+
+
 def main():
     for model in sorted(ollama_models()):
-        if subprocess.run(["ollama", "show", model],
-                          capture_output=True).returncode:
-            print(f"Downloading {model}...", flush=True)
-            subprocess.run(["ollama", "pull", model], check=True)
+        pull(model)
+    selection = settings.inference.get("question_selection", "llm")
+    answer_model = settings.inference.get("question_answer_model")
+    if selection != "llm" and answer_model \
+            and not pull(answer_model, check=False):
+        print(f"{answer_model} could not be downloaded, so the inference "
+              f"model codes the questionnaire answers", flush=True)
     if sys.argv[1:] == ["ollama"]:
         return
     if os.getenv("HF_TOKEN"):
@@ -54,7 +68,6 @@ def main():
         same = backend == settings.translate.backend
         create_translator(
             backend, model=same and settings.translate.model or None).load()
-    selection = settings.inference.get("question_selection", "llm")
     if selection != "llm":
         from coda.inference.champs_prompted.who_questions import \
             WhoQuestions
