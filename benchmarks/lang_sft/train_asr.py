@@ -153,12 +153,16 @@ if __name__ == "__main__":
     model.config.mask_feature_prob = 0.05
     data = load(args.train, args.text_field)
     print(len(data), "clips", flush=True)
+    # A batch of 32 takes about 80 GB
+    memory = torch.cuda.get_device_properties(0).total_memory
+    split = 1 if memory > 1e11 else 2
     trainer = Seq2SeqTrainer(
         model=model,
         args=Seq2SeqTrainingArguments(
             output_dir=args.output, num_train_epochs=args.epochs,
             max_steps=args.max_steps, learning_rate=args.lr,
-            per_device_train_batch_size=args.batch, warmup_steps=200,
+            per_device_train_batch_size=args.batch // split,
+            gradient_accumulation_steps=split, warmup_steps=200,
             lr_scheduler_type="cosine", weight_decay=0.01, bf16=True,
             tf32=True, optim="adamw_torch_fused", logging_steps=25,
             save_steps=1000, save_total_limit=1, report_to=[],
