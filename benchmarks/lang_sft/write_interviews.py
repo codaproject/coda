@@ -9,11 +9,13 @@ import argparse
 import csv
 import json
 import random
+import re
+from itertools import groupby
 
 from sacrebleu import sentence_chrf
 from vllm import LLM, SamplingParams
 
-from translate import NAMES
+from translate import NAMES, NLLB
 
 AGES = ["a newborn", "an infant", "a two-year-old", "a seven-year-old",
         "a teenager", "a 30-year-old", "a 45-year-old", "a 60-year-old",
@@ -75,11 +77,57 @@ def write(llm, count, causes):
             for row, text in zip(rows, texts)]
 
 
+def translate_nllb(name, rows):
+    """Translate with an NLLB model, which has to be told the languages."""
+    import torch
+    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+    tokenizer = AutoTokenizer.from_pretrained(name, src_lang="eng_Latn")
+    model = AutoModelForSeq2SeqLM.from_pretrained(
+        name, dtype=torch.float16).cuda().eval()
+    sentences = [(i, sentence) for i, row in enumerate(rows) for sentence in
+                 re.split(r"(?<=[.!?])\s+", row["english"])]
+    sentences.sort(key=lambda s: (rows[s[0]]["lang"], len(s[1])))
+    texts = {}
+    for lang, group in groupby(sentences, lambda s: rows[s[0]]["lang"]):
+        group = list(group)
+        for at in range(0, len(group), 128):
+            batch = group[at:at + 128]
+            inputs = tokenizer([s for _, s in batch], return_tensors="pt",
+                               padding=True).to("cuda")
+            with torch.inference_mode():
+                output = model.generate(
+                    **inputs, num_beams=4, max_new_tokens=200,
+                    no_repeat_ngram_size=3, forced_bos_token_id=
+                    tokenizer.convert_tokens_to_ids(NLLB[lang]))
+            texts.update(zip(batch, tokenizer.batch_decode(
+                output, skip_special_tokens=True)))
+    return [{**row, "source": " ".join(
+        texts[i, s] for s in re.split(r"(?<=[.!?])\s+", row["english"]))}
+        for i, row in enumerate(rows)]
+
+
+def pick(paths):
+    """Return the row with the best agreement for each passage."""
+    best = {}
+    for row in (json.loads(line) for path in paths for line in open(path)):
+        if row["id"] not in best or \
+                row["agreement"] > best[row["id"]]["agreement"]:
+            best[row["id"]] = row
+    return list(best.values())
+
+
 def translate(llm, rows):
     texts = chat(llm, [TRANSLATE.format(
         source="English", target=NAMES[r["lang"]], text=r["english"])
         for r in rows], temperature=0)
     return [{**row, "source": text} for row, text in zip(rows, texts)]
+
+
+def bare(text):
+    """Return a translation without the remarks the model puts around it."""
+    header = r"\*\*[^*\n]*(?:English|Translation)[^*\n]*\*\*:?|Here is .*?:\n"
+    text = re.split(header, text)[-1]
+    return re.split(r"\n\s*(?:\*\*|---|###)", text)[0].strip()
 
 
 def check(llm, rows):
@@ -89,31 +137,44 @@ def check(llm, rows):
         for r in rows], temperature=0)
     return [{**row, "back": text, "agreement":
              sentence_chrf(text, [row["english"]]).score}
-            for row, text in zip(rows, texts)]
+            for row, text in zip(rows, map(bare, texts))]
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=["write", "translate", "check"])
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--input", help="Output of the previous step")
+    parser.add_argument("step", choices=["write", "translate", "check",
+                                         "pick"])
+    parser.add_argument("--model")
+    parser.add_argument("--input", nargs="+",
+                        help="Output of the previous step, several to pick")
+    parser.add_argument("--lang", choices=NAMES, help="All by default")
     parser.add_argument("--causes", help="WHO VA cause list for writing")
     parser.add_argument("--count", type=int, default=12000,
                         help="Passages per language")
     parser.add_argument("--vllm-args", type=json.loads, default={})
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    llm = LLM(model=args.model, max_model_len=4096,
-              gpu_memory_utilization=0.9, **args.vllm_args)
     if args.step == "write":
-        with open(args.causes) as file:
-            # Rows without codes are group headings
-            causes = [row["who_va_name"] for row in csv.DictReader(file)
-                      if row["icd10_codes"]]
-        rows = write(llm, args.count, causes)
+        rows = []
+    elif args.step == "pick":
+        rows = pick(args.input)
     else:
-        rows = [json.loads(line) for line in open(args.input)]
-        rows = {"translate": translate, "check": check}[args.step](llm, rows)
+        rows = [json.loads(line) for line in open(args.input[0])]
+        rows = [r for r in rows if args.lang in (None, r["lang"])]
+    if args.step == "translate" and "nllb" in args.model:
+        rows = translate_nllb(args.model, rows)
+    elif args.step != "pick":
+        llm = LLM(model=args.model, max_model_len=4096,
+                  gpu_memory_utilization=0.9, **args.vllm_args)
+        if args.step == "write":
+            with open(args.causes) as file:
+                # Rows without codes are group headings
+                causes = [row["who_va_name"] for row in csv.DictReader(file)
+                          if row["icd10_codes"]]
+            rows = write(llm, args.count, causes)
+        else:
+            rows = {"translate": translate,
+                    "check": check}[args.step](llm, rows)
     with open(args.output, "w") as out:
         for row in rows:
             out.write(json.dumps(row, ensure_ascii=False) + "\n")

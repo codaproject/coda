@@ -152,6 +152,7 @@ if __name__ == "__main__":
     parser.add_argument("--gold", nargs="+", default=[])
     parser.add_argument("--interviews")
     parser.add_argument("--agreement", type=float, default=45)
+    parser.add_argument("--interview-agreement", type=float, default=55)
     parser.add_argument("--epochs", type=float, default=2)
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--lr", type=float, default=2e-5)
@@ -167,7 +168,7 @@ if __name__ == "__main__":
     if args.interviews:
         heard = word_errors(args.hypotheses, args.teachers[0])
         examples += interview_examples(
-            interviews(args.interviews, args.agreement), heard)
+            interviews(args.interviews, args.interview_agreement), heard)
     print(len(examples), "examples", flush=True)
     data = Dataset.from_list(examples).map(
         encoder.encode, remove_columns=["lang", "source", "english"],
