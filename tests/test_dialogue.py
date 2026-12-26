@@ -512,6 +512,25 @@ def test_context_processor_commits_a_short_answer(speech):
         online.end_silence(8, 1)
 
 
+@pytest.mark.parametrize("stuck", [9, 24, 28])
+def test_context_processor_survives_a_stuck_decode(speech, stuck):
+    asr = EdgeDeafASR()
+    online = ContextASRProcessor(asr)
+    words = []
+    for second in range(29):
+        chunk = np.repeat([2.0 * second, 2 * second + 1], 8000)
+        online.insert_audio_chunk(chunk)
+        asr.transcribe = EdgeDeafASR().transcribe if second != stuck \
+            else lambda audio, init_prompt=None: []
+        words += online.process_iter()[0]
+    if stuck == 28:
+        online.insert_audio_chunk(np.full(8000, 58.0))
+    words += online.finish()[0]
+    heard = [int(w.text) for w in words if w.text.strip().isdigit()]
+    assert heard == list(range(1, heard[-1] + 1))
+    assert heard[-1] >= 53
+
+
 def test_context_processor_drops_words_without_speech(speech):
     online = ContextASRProcessor(EdgeDeafASR())
     online.insert_audio_chunk(np.zeros(80000))

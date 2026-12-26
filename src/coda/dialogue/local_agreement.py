@@ -109,12 +109,18 @@ class ContextASRProcessor(OnlineASRProcessor):
         words = self._decode()
         buffer = self.transcript_buffer
         buffer.insert(words, self.buffer_time_offset)
-        latest = buffer.new
         # A microphone never gives a second of zeros, a paused recording does
         paused = paused or not self.audio_buffer[-self.SAMPLING_RATE:].any()
+        full = len(self.audio_buffer) > MAX_BUFFER * self.SAMPLING_RATE
+        if len(buffer.new) < len(buffer.buffer) / 3:
+            # Whisper got stuck, the decode before this one has the words
+            if not paused and not full:
+                return held, end
+            buffer.new = buffer.buffer
+        latest = buffer.new
         buffer.horizon = math.inf if paused else end - LOOKAHEAD
         committed = buffer.flush(agreed=not paused)
-        if len(self.audio_buffer) > MAX_BUFFER * self.SAMPLING_RATE:
+        if full:
             cut = end - LOOKAHEAD - CONTEXT
             if buffer.last_committed_time < cut:
                 # Decodes that keep differing must not hold the audio back
