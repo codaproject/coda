@@ -31,6 +31,7 @@ def test_sentence_buffer_bengali_danda():
 
 def test_nllb_languages():
     assert CTranslate2Translator.normalize_language("ts") == "tso_Latn"
+    assert CTranslate2Translator.normalize_language("tw") == "twi_Latn"
     assert CTranslate2Translator.normalize_language("bn") == "ben_Beng"
     assert CTranslate2Translator.normalize_language("xx") is None
 

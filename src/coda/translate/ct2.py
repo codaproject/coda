@@ -81,8 +81,8 @@ class CTranslate2Translator(Translator):
         "tr": "tur_Latn", "tt": "tat_Cyrl", "uk": "ukr_Cyrl", "ur": "urd_Arab",
         "uz": "uzn_Latn", "vi": "vie_Latn", "yi": "ydd_Hebr", "yo": "yor_Latn",
         "yue": "yue_Hant", "zh": "zho_Hans",
-        "ts": "tso_Latn", "zu": "zul_Latn", "st": "sot_Latn", "or": "ory_Orya",
-        "mai": "mai_Deva", "mni": "mni_Beng", "ks": "kas_Arab",
+        "ts": "tso_Latn", "zu": "zul_Latn", "st": "sot_Latn", "tw": "twi_Latn",
+        "or": "ory_Orya", "mai": "mai_Deva", "mni": "mni_Beng", "ks": "kas_Arab",
     }
 
     @classmethod
