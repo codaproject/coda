@@ -44,11 +44,13 @@ class CTranslate2Translator(Translator):
     """
 
     # Selectable models, surfaced in the settings UI
-    MODELS = ("nllb-600m", "nllb-1.3b")
+    MODELS = ("nllb-600m", "nllb-1.3b", "nllb-1.3b-interviews")
     DEFAULT_MODEL = "nllb-600m"
     REPOS = {
         "nllb-600m": "entai2965/nllb-200-distilled-600M-ctranslate2",
         "nllb-1.3b": "entai2965/nllb-200-distilled-1.3B-ctranslate2",
+        # Fine-tuned on Xitsonga, Zulu, Sesotho and Twi interviews
+        "nllb-1.3b-interviews": "gyorilab/coda-nllb-1.3b-interviews-ct2",
     }
     TARGET_LANGUAGE = "eng_Latn"
     # Whisper-style code to the FLORES-200 code NLLB expects. Where NLLB
