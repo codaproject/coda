@@ -20,12 +20,18 @@ class Collator:
     """Decode, augment and featurize a batch.
 
     Short neighbors are joined up to 30 seconds, so a window holds several
-    turns with pauses, as in an interview.
+    turns with pauses, as in an interview. Some windows are only noise, with
+    nothing to transcribe.
     """
 
-    def __init__(self, processor, prefix, room, clean, join):
+    def __init__(self, processor, prefix, room, clean, join, empty):
         self.processor, self.prefix, self.room = processor, prefix, room
-        self.clean, self.join = clean, join
+        self.clean, self.join, self.empty = clean, join, empty
+
+    def silence(self, rng):
+        """Return a pause, usually short."""
+        longest = 1 if rng.random() < 0.8 else 8
+        return np.zeros(int(rng.uniform(0.2, longest) * RATE), np.float32)
 
     def __call__(self, rows):
         rng = np.random.default_rng(torch.randint(2 ** 31, (1,)).item())
@@ -33,19 +39,24 @@ class Collator:
                  for r in rows]
         joined = []
         for audio, text in clips:
-            if joined and rng.random() < self.join and \
-                    len(joined[-1][0]) + len(audio) + RATE < MAX_SAMPLES:
-                pause = np.zeros(rng.integers(RATE // 5, RATE), np.float32)
+            pause = self.silence(rng)
+            if joined and rng.random() < self.join and len(joined[-1][0]) + \
+                    len(pause) + len(audio) < MAX_SAMPLES:
                 joined[-1] = (np.concatenate([joined[-1][0], pause, audio]),
                               f"{joined[-1][1]} {text}")
             else:
-                joined.append((audio, text))
+                if 2 * len(pause) + len(audio) < MAX_SAMPLES and \
+                        rng.random() < 0.2:
+                    audio = np.concatenate([pause, audio, pause])
+                joined.append((audio[:MAX_SAMPLES], text))
         audios, labels = [], []
         for audio, text in joined:
             if rng.random() > self.clean:
                 voice = clips[rng.integers(len(clips))][0] \
                     if rng.random() < 0.2 else None
                 audio = self.room(audio, rng, voice)
+            if rng.random() < self.empty:
+                audio, text = self.room.noise(len(audio), rng), ""
             audios.append(audio)
             ids = self.processor.tokenizer(
                 text, add_special_tokens=False).input_ids
@@ -99,6 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("--rooms", required=True)
     parser.add_argument("--clean", type=float, default=0.3)
     parser.add_argument("--join", type=float, default=0.3)
+    parser.add_argument("--empty", type=float, default=0.04)
     parser.add_argument("--epochs", type=float, default=3)
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--lr", type=float, default=2e-5)
@@ -131,7 +143,7 @@ if __name__ == "__main__":
             dataloader_num_workers=args.workers,
             remove_unused_columns=False),
         data_collator=Collator(processor, prefix, Room(args.rooms),
-                               args.clean, args.join),
+                               args.clean, args.join, args.empty),
         train_dataset=data)
     trainer.train()
     model.half().save_pretrained(args.output)

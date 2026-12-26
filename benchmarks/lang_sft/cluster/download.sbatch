@@ -13,4 +13,9 @@ hf download dsfsi-anv/za-african-next-voices-compressed --repo-type dataset \
     --local-dir $data/anv --include "tso/*" --include "zul/*" --include "sot/*"
 hf download google/WaxalNLP --repo-type dataset --local-dir $data/waxal \
     --include "data/ASR/aka/aka-t*" --include "data/ASR/aka/aka-v*"
+# Copies of the Ashesi Financial Inclusion Speech Dataset (CC BY 4.0)
+for name in akuapem twi; do
+    hf download ghanaopenai/${name}_multispeaker_audio_transcribed \
+        --repo-type dataset --local-dir $data/fisd/$name
+done
 du -sh $data/anv/* $data/waxal/data/ASR/aka
