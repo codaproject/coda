@@ -165,11 +165,16 @@ if __name__ == "__main__":
     parser.add_argument("--language", required=True)
     parser.add_argument("--data", required=True)
     parser.add_argument("--text-field", default="transcript")
+    parser.add_argument("--part", type=int, default=0)
+    parser.add_argument("--parts", type=int, default=1,
+                        help="Processes that share the files")
     parser.add_argument("--output", required=True, help="Folder to write to")
     args = parser.parse_args()
     timer, rng = Timer(args.model, args.language), np.random.default_rng(0)
     total = kept = 0
     for n, path in enumerate(sorted(glob.glob(args.data))):
+        if n % args.parts != args.part:
+            continue
         rows = []
         for batch in pq.ParquetFile(path).iter_batches(
                 64, columns=["audio", args.text_field]):
