@@ -179,7 +179,7 @@ if __name__ == "__main__":
     model = family.from_pretrained(args.model, dtype=torch.float32)
     # NLLB-3.3B with a batch of 32 needs a GPU with more than 100 GB
     memory = torch.cuda.get_device_properties(0).total_memory
-    split = 1 if memory > 1e11 else 2
+    split = 1 if memory > 1e11 else 4
     trainer = Trainer(
         model=model,
         args=TrainingArguments(
