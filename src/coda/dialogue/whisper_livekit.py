@@ -267,10 +267,13 @@ class WhisperLiveKitTranscriber(StreamingTranscriber):
                      language: str = "en",
                      task: str = "transcribe") -> AsyncIterator[TranscriptEvent]:
         from whisperlivekit import AudioProcessor
+        from .local_agreement import ContextASRProcessor, OnlineASRProcessor
         processor = AudioProcessor(transcription_engine=self._engine)
         # Keep every committed word, so each line only grows under the same
         # start. Dropping old words would re-key a long line and resend it.
         processor.tokens_alignment._retention_seconds = math.inf
+        if isinstance(processor.transcription, OnlineASRProcessor):
+            processor.transcription = ContextASRProcessor(self._engine.asr)
         results = await processor.create_tasks()
         forwarder = asyncio.create_task(self._forward(processor, audio))
         state = {"emitted": {}, "preview": ""}

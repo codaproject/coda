@@ -299,6 +299,7 @@ async def test_whisper_livekit_stream_keeps_every_word(monkeypatch):
     class FakeAudioProcessor:
         def __init__(self, transcription_engine):
             self.tokens_alignment = SimpleNamespace()
+            self.transcription = None
             processors.append(self)
 
         async def create_tasks(self):
@@ -428,3 +429,45 @@ async def test_openai_stream_commits_turns_in_order(monkeypatch):
     appended = [m for m in fake.sent
                 if m["type"] == "input_audio_buffer.append"]
     assert len(appended) == 7
+
+
+class EdgeDeafASR:
+    """Hears a word every half second, but not the ones at the edges.
+
+    Each sample of its audio is the number of the word being said.
+    """
+    sep, tokenizer, confidence_validation = " ", None, False
+    buffer_trimming, buffer_trimming_sec = "segment", 15
+
+    def transcribe(self, audio, init_prompt=None):
+        return audio[4000::8000]
+
+    def ts_words(self, heard):
+        texts = [f" {int(n)}" for n in heard]
+        texts[:1], texts[-2:] = [" uh"], [f" um{len(heard)}"] * 2
+        from whisperlivekit.timed_objects import ASRToken
+        return [ASRToken(i / 2, i / 2 + 0.5, t)
+                for i, t in enumerate(texts[:len(heard)])]
+
+
+@pytest.mark.parametrize("silence", [None, 0.5, 8])
+def test_context_processor_commits_each_word_once(silence):
+    from coda.dialogue.local_agreement import ContextASRProcessor
+    online = ContextASRProcessor(EdgeDeafASR())
+    words = []
+    for second in range(60):
+        chunk = np.repeat([2.0 * second, 2 * second + 1], 8000)
+        online.insert_audio_chunk(chunk.astype(np.float32))
+        words += online.process_iter()[0]
+        assert len(online.audio_buffer) <= 25 * 16000
+        if silence and second == 30:
+            words += online.start_silence()[0]
+            online.end_silence(silence, words[-1].end)
+    words += online.finish()[0]
+    heard = [int(w.text) for w in words if w.text.strip().isdigit()]
+    # The samples of a short pause are zero
+    heard = [n for n in heard if n]
+    assert heard == sorted(set(heard))
+    # Only the words around a long pause are at an edge
+    missing = set(range(1, 118)) - set(heard)
+    assert missing <= ({60, 61, 62} if silence == 8 else set())
