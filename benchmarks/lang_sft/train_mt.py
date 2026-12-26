@@ -2,14 +2,17 @@
 
 English targets are the teacher translation that agrees best with those of
 the other teachers. Sources are the transcript as written, without case and
-punctuation, or as misrecognized by the speech model.
+punctuation, or as misrecognized by the speech model. Written interviews were
+never spoken, so they get the word errors the speech model made elsewhere.
 """
 import argparse
 import json
 import random
+from collections import defaultdict
 
 import torch
 from datasets import Dataset
+from rapidfuzz.distance import Levenshtein
 from sacrebleu import sentence_chrf
 from torch.nn.utils.rnn import pad_sequence
 from transformers import (AutoModelForCausalLM, AutoModelForSeq2SeqLM,
@@ -52,6 +55,35 @@ def speech_examples(teachers, hypotheses, agreement):
         if heard:
             sources = [random.choice(sources), heard, strip(heard)]
         for source in sources:
+            yield {"lang": row["lang"], "source": source,
+                   "english": row["english"]}
+
+
+def word_errors(hypotheses, transcripts):
+    """Return what each word was heard as, by language, once per time."""
+    said = {(r["lang"], r["id"]): r["source"] for r in read(transcripts)}
+    heard = defaultdict(lambda: defaultdict(list))
+    for row in (h for path in hypotheses for h in read(path)):
+        true = strip(said[row["lang"], row["id"]]).split()
+        words = strip(row["hypothesis"]).split()
+        for op in Levenshtein.opcodes(true, words):
+            size = op.src_end - op.src_start
+            if op.tag == "delete" or size == op.dest_end - op.dest_start:
+                for i in range(size):
+                    heard[row["lang"]][true[op.src_start + i]].append(
+                        "" if op.tag == "delete" else words[op.dest_start + i])
+    return heard
+
+
+def interview_examples(path, heard, agreement):
+    """Return written interviews as they are, stripped and misheard."""
+    for row in read(path):
+        if row["agreement"] < agreement:
+            continue
+        plain = strip(row["source"])
+        misheard = " ".join(random.choice(heard[row["lang"]].get(w) or [w])
+                            for w in plain.split())
+        for source in (row["source"], plain, " ".join(misheard.split())):
             yield {"lang": row["lang"], "source": source,
                    "english": row["english"]}
 
@@ -110,6 +142,7 @@ if __name__ == "__main__":
     parser.add_argument("--teachers", nargs="+", required=True)
     parser.add_argument("--hypotheses", nargs="+", default=[])
     parser.add_argument("--gold", nargs="+", default=[])
+    parser.add_argument("--interviews")
     parser.add_argument("--agreement", type=float, default=45)
     parser.add_argument("--epochs", type=float, default=2)
     parser.add_argument("--max-steps", type=int, default=-1)
@@ -123,6 +156,10 @@ if __name__ == "__main__":
     examples = [*speech_examples(args.teachers, args.hypotheses,
                                  args.agreement),
                 *gold_examples(args.gold)]
+    if args.interviews:
+        heard = word_errors(args.hypotheses, args.teachers[0])
+        examples += interview_examples(args.interviews, heard,
+                                       args.agreement)
     print(len(examples), "examples", flush=True)
     data = Dataset.from_list(examples).map(
         encoder.encode, remove_columns=["lang", "source", "english"],
