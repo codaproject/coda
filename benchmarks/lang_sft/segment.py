@@ -27,58 +27,80 @@ WINDOW = 30 * RATE
 UNCLEAR = "\u00a7"
 SHORTEST, LONGEST = 3, 28
 
-# Word timing spends nearly all of its time in this Python loop
-generation_whisper._dynamic_time_warping = numba.njit(
-    generation_whisper._dynamic_time_warping)
+warp = numba.njit(generation_whisper._dynamic_time_warping)
 
 
 class Timer:
     """Transcribe recordings with a start time for each word."""
 
     def __init__(self, path, token):
-        self.token = token
         base = "openai/whisper-large-v3-turbo"
         self.processor = WhisperProcessor.from_pretrained(base)
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.dtype = torch.float16 if self.device == "cuda" else torch.float32
-        # Timestamps are read from the attention weights
-        self.model = WhisperForConditionalGeneration.from_pretrained(
-            path, dtype=self.dtype, attn_implementation="eager"
-        ).to(self.device).eval()
-        self.model.generation_config = GenerationConfig.from_pretrained(base)
-        self.model.generation_config.forced_decoder_ids = None
+        # Only the second returns the attention that words are timed with
+        self.model, self.attentive = [
+            WhisperForConditionalGeneration.from_pretrained(
+                path, dtype=self.dtype, attn_implementation=kind
+            ).to(self.device).eval() for kind in ("sdpa", "eager")]
+        config = GenerationConfig.from_pretrained(base)
+        config.forced_decoder_ids = None
+        self.model.generation_config = config
+        self.heads = config.alignment_heads
+        self.prompt = self.processor.tokenizer.convert_tokens_to_ids(
+            ["<|startoftranscript|>", f"<|{token}|>", "<|transcribe|>",
+             "<|notimestamps|>"])
+        self.token = token
 
     def __call__(self, audios):
         """Return the timed words of each recording."""
         windows = [(i, start) for i, audio in enumerate(audios)
                    for start in range(0, len(audio) - RATE, WINDOW)]
         words = [[] for _ in audios]
-        for at in range(0, len(windows), 32):
-            batch = windows[at:at + 32]
-            inputs = self.processor(
-                [audios[i][s:s + WINDOW] for i, s in batch],
-                sampling_rate=RATE, return_tensors="pt",
-                return_attention_mask=True)
-            with torch.inference_mode():
-                output = self.model.generate(
-                    inputs.input_features.to(self.device, self.dtype),
-                    attention_mask=inputs.attention_mask.to(self.device),
-                    language=self.token, task="transcribe",
-                    max_new_tokens=400, return_token_timestamps=True)
-            for (i, start), ids, times in zip(
-                    batch, output["sequences"].tolist(),
-                    output["token_timestamps"].tolist()):
-                words[i] += self.words(ids, times, start / RATE)
+        for at in range(0, len(windows), 64):
+            batch = windows[at:at + 64]
+            clips = [audios[i][s:s + WINDOW] for i, s in batch]
+            for (i, start), timed in zip(batch, self.decode(clips)):
+                words[i] += [(w, t + start / RATE) for w, t in timed]
         return words
 
-    def words(self, ids, times, offset):
+    @torch.inference_mode()
+    def decode(self, clips):
+        """Return the timed words of clips of at most 30 seconds."""
+        features = self.processor(
+            clips, sampling_rate=RATE, return_tensors="pt"
+        ).input_features.to(self.device, self.dtype)
+        end = self.processor.tokenizer.eos_token_id
+        texts = [[t for t in ids if t < end] for ids in self.model.generate(
+            features, language=self.token, task="transcribe",
+            max_new_tokens=400).tolist()]
+        width = max(map(len, texts))
+        output = self.attentive(features, decoder_input_ids=torch.tensor(
+            [self.prompt + t + [end] * (width - len(t)) for t in texts],
+            device=self.device), output_attentions=True, use_cache=False)
+        attention = torch.stack([output.cross_attentions[layer][:, head]
+                                 for layer, head in self.heads], 1).float()
+        # The attention at each token is for the one that follows it
+        first = len(self.prompt) - 1
+        return [self.words(ids, self.times(
+            a[:, first:first + len(ids) + 1, :len(clip) // 320]))
+            for ids, a, clip in zip(texts, attention, clips)]
+
+    def times(self, attention):
+        """Return when each token starts, in seconds."""
+        attention = (attention - attention.mean(-2, keepdim=True)) / \
+            attention.std(-2, keepdim=True, unbiased=False)
+        attention = generation_whisper._median_filter(attention, 7)
+        tokens, frames = warp(-attention.mean(0).cpu().double().numpy())
+        starts = np.diff(tokens, prepend=-1) > 0
+        return (frames[starts] * 0.02).tolist()
+
+    def words(self, ids, times):
         tokenizer, groups = self.processor.tokenizer, []
         for token, time in zip(ids, times):
-            if token >= tokenizer.eos_token_id:
-                continue
             piece = tokenizer.convert_ids_to_tokens(token)
             if piece.startswith("Ġ") or not groups:
-                groups.append(([], time + offset))
+                groups.append(([], time))
             groups[-1][0].append(token)
         return [(tokenizer.decode(tokens).strip(), time)
                 for tokens, time in groups]
