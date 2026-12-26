@@ -251,8 +251,10 @@ class WhisperLiveKitTranscriber(StreamingTranscriber):
             backend=wlk.backend,
             backend_policy=wlk.policy,
             pcm_input=True,
-            # The pause detector mutes parts of noisy speech
-            vac=model_size not in FINETUNED_MODELS,
+            # The pause detector mutes parts of noisy speech, but
+            # SimulStreaming only finishes a sentence at the pauses it finds
+            vac=(model_size not in FINETUNED_MODELS
+                 or wlk.policy != "localagreement"),
         )
         if not condition and wlk.policy == "localagreement":
             _disable_text_conditioning(self._engine.asr)
