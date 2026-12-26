@@ -133,12 +133,32 @@ def in_language(row, vocabularies):
     return own > 0.5 and own - max(known.values()) > 0.15
 
 
+def bare(text):
+    """Return a translation without the remarks the model puts around it."""
+    names = "|".join(["English", "Translation", *NAMES.values()])
+    header = rf"\*\*[^*\n]*(?:{names})[^*\n]*\*\*:?|Here is .*?:\s*\n"
+    text = re.split(header, text)[-1].strip().lstrip("*-\n ")
+    text = re.split(r"\n\s*(?:\*{3}|\*\s|-{3}|#{3})|\(?\bNote\b|"
+                    r"\W*(?:Key |For a more|Wait, let me)", text)[0]
+    # Words are explained in brackets
+    text = re.sub(r"\([^)]*\)", "", text)
+    return " ".join(re.sub(r"[*\"“”]", " ", text).split())
+
+
+def usable(row, vocabularies):
+    """Return whether a passage is complete, in one language only."""
+    ratio = len(row["source"].split()) / len(row["english"].split())
+    return 0.5 < ratio < 2 and in_language(row, vocabularies) and \
+        not re.search(r"\b(?:the|this|translation)\b", row["source"], re.I)
+
+
 def pick(paths, transcripts):
     """Return the row with the best agreement for each passage."""
     vocabularies = get_vocabularies(transcripts)
     best = {}
     for row in (json.loads(line) for path in paths for line in open(path)):
-        if in_language(row, vocabularies) and (
+        row["source"] = bare(row["source"])
+        if usable(row, vocabularies) and (
                 row["id"] not in best or
                 row["agreement"] > best[row["id"]]["agreement"]):
             best[row["id"]] = row
@@ -150,13 +170,6 @@ def translate(llm, rows):
         source="English", target=NAMES[r["lang"]], text=r["english"])
         for r in rows], temperature=0)
     return [{**row, "source": text} for row, text in zip(rows, texts)]
-
-
-def bare(text):
-    """Return a translation without the remarks the model puts around it."""
-    header = r"\*\*[^*\n]*(?:English|Translation)[^*\n]*\*\*:?|Here is .*?:\n"
-    text = re.split(header, text)[-1]
-    return re.split(r"\n\s*(?:\*\*|---|###)", text)[0].strip()
 
 
 def check(llm, rows):
