@@ -11,7 +11,7 @@
 # Usage: sbatch train_mt.sbatch <name> <base model> [train_mt.py arguments]
 source /projects/gyorilab/ben/env.sh
 deactivate
-source /projects/gyorilab/ben/venvs/lang/bin/activate
+source /projects/gyorilab/ben/venvs/${VENV:-lang}/bin/activate
 # Fast kernels for the linear attention layers of Qwen3.5, and chrF
 pip install -q flash-linear-attention sacrebleu rapidfuzz
 export HF_HOME=/scratch/b.gyori/hf

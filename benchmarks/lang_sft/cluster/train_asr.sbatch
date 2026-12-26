@@ -10,7 +10,7 @@
 #     <text field> <train glob> <test glob> [train_asr.py arguments]
 source /projects/gyorilab/ben/env.sh
 deactivate
-source /projects/gyorilab/ben/venvs/lang/bin/activate
+source /projects/gyorilab/ben/venvs/${VENV:-lang}/bin/activate
 export HF_HOME=/scratch/b.gyori/hf
 data=/scratch/b.gyori/lang
 models=/scratch/b.gyori/lang/models

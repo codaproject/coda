@@ -15,7 +15,7 @@ from itertools import groupby
 from sacrebleu import sentence_chrf
 from vllm import LLM, SamplingParams
 
-from translate import NAMES, NLLB
+from translate import GPU_SHARE, NAMES, NLLB
 
 AGES = ["a newborn", "an infant", "a two-year-old", "a seven-year-old",
         "a teenager", "a 30-year-old", "a 45-year-old", "a 60-year-old",
@@ -165,7 +165,7 @@ if __name__ == "__main__":
         rows = translate_nllb(args.model, rows)
     elif args.step != "pick":
         llm = LLM(model=args.model, max_model_len=4096,
-                  gpu_memory_utilization=0.9, **args.vllm_args)
+                  gpu_memory_utilization=GPU_SHARE, **args.vllm_args)
         if args.step == "write":
             with open(args.causes) as file:
                 # Rows without codes are group headings

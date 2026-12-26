@@ -12,6 +12,8 @@ from pathlib import Path
 from vllm import LLM, SamplingParams
 from vllm.sampling_params import StructuredOutputsParams
 
+from translate import GPU_SHARE
+
 LIST = """\
 List the facts in this account of a death that matter for finding its cause: \
 age and sex, each symptom, its order, duration and severity, symptoms said \
@@ -84,7 +86,7 @@ if __name__ == "__main__":
     items = [(path.stem, *key, text) for path in args.translations
              for key, text in read_cases(path).items()]
     llm = LLM(model=args.model, max_model_len=8192,
-              gpu_memory_utilization=0.9,
+              gpu_memory_utilization=GPU_SHARE,
               structured_outputs_config={"backend": "xgrammar",
                                          "disable_any_whitespace": True})
     stories = sorted({item[4] for item in items})

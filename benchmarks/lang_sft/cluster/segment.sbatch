@@ -10,7 +10,7 @@
 # Usage: sbatch segment.sbatch <model name> <anv folder> <language token>
 source /projects/gyorilab/ben/env.sh
 deactivate
-source /projects/gyorilab/ben/venvs/lang/bin/activate
+source /projects/gyorilab/ben/venvs/${VENV:-lang}/bin/activate
 pip install -q rapidfuzz numba
 export HF_HOME=/scratch/b.gyori/hf
 data=/scratch/b.gyori/lang

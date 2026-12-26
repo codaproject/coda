@@ -4,7 +4,11 @@ NLLB models run in transformers, all others in vLLM.
 """
 import argparse
 import json
+import os
 from pathlib import Path
+
+# Lower it to share a GPU with another process
+GPU_SHARE = float(os.environ.get("GPU_SHARE", 0.9))
 
 NAMES = {"ts": "Tsonga", "zu": "Zulu", "st": "Southern Sotho", "tw": "Twi"}
 NLLB = {"ts": "tso_Latn", "zu": "zul_Latn", "st": "sot_Latn",
@@ -62,7 +66,7 @@ def run_nllb(model_name, rows):
 def run_vllm(model_name, rows, template, extra):
     from vllm import LLM, SamplingParams
     llm = LLM(model=model_name, max_model_len=4096,
-              gpu_memory_utilization=0.9, **extra)
+              gpu_memory_utilization=GPU_SHARE, **extra)
     sampling = SamplingParams(temperature=0, max_tokens=900)
     prompts = [template.format(name=NAMES[r["lang"]], lang=r["lang"],
                                text=r["source"]) for r in rows]
