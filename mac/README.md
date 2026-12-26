@@ -45,9 +45,15 @@ is saved on the laptop for later updates:
 curl -fsSL https://raw.githubusercontent.com/codaproject/coda/main/mac/install.sh | CODALG_TOKEN=<token> bash -s <site>
 ```
 
-The same command adds the token to a laptop that already has CODA, keeping its
-settings. Without the package, CODA starts as usual and the LLM writes the
-follow-up questions.
+These profiles also use a fine-tuned model to fill in the form, from the
+private Hugging Face repository `gyorilab/coda-who-answers`. Add an `HF_TOKEN`
+that can read it to the same command. Without it, the LLM fills in the form.
+Only one Hugging Face token is saved, so a site that also uses
+`indic-conformer` needs a token with access to both.
+
+The same command adds the tokens to a laptop that already has CODA, keeping
+its settings. Without the codalg package, CODA starts as usual and the LLM
+writes the follow-up questions.
 
 Everything shown in the CODA Terminal window is also kept in
 `~/Library/Logs/CODA/coda.log`, and saved cases are in `~/CODA_Cases`, which

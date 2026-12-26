@@ -4,12 +4,13 @@ Pulls the profile's Ollama models that are missing and loads its speech model
 once, which caches it, along with its translation model for a non-English
 profile and the WHO VA questionnaire when the profile selects questions with
 it, for which the fine-tuned answer model is optional. With the argument
-``ollama``, only pulls the Ollama models. A ``HF_TOKEN`` in the environment is
-saved for later starts.
+``ollama``, only pulls the Ollama models. A ``HF_TOKEN`` in the environment
+is saved for later starts.
 """
 import os
 import subprocess
 import sys
+import tempfile
 
 from coda.config import settings
 
@@ -24,30 +25,49 @@ def ollama_models():
     return models
 
 
-def pull(model, check=True):
-    """Download an Ollama model if missing and return whether it is there."""
-    if not subprocess.run(["ollama", "show", model],
-                          capture_output=True).returncode:
-        return True
-    print(f"Downloading {model}...", flush=True)
-    return not subprocess.run(["ollama", "pull", model],
-                              check=check).returncode
+def installed(model):
+    """Return whether Ollama has the model."""
+    return not subprocess.run(["ollama", "show", model],
+                              capture_output=True).returncode
+
+
+def install_answer_model(model):
+    """Add the answer model to Ollama from its Hugging Face repository.
+
+    The file is named after the model's tag. The repository is private, so
+    this needs a saved token or ``HF_TOKEN``.
+    """
+    from huggingface_hub import hf_hub_download
+    name, tag = model.split(":")
+    path = hf_hub_download(f"gyorilab/{name}", f"{tag}.gguf")
+    with tempfile.NamedTemporaryFile("w") as modelfile:
+        modelfile.write(f'FROM "{path}"\nTEMPLATE {{{{ .Prompt }}}}\n'
+                        f'PARAMETER temperature 0\n')
+        modelfile.flush()
+        subprocess.run(["ollama", "create", model, "-f", modelfile.name],
+                       check=True)
 
 
 def main():
     for model in sorted(ollama_models()):
-        pull(model)
-    selection = settings.inference.get("question_selection", "llm")
-    answer_model = settings.inference.get("question_answer_model")
-    if selection != "llm" and answer_model \
-            and not pull(answer_model, check=False):
-        print(f"{answer_model} could not be downloaded, so the inference "
-              f"model codes the questionnaire answers", flush=True)
+        if not installed(model):
+            print(f"Downloading {model}...", flush=True)
+            subprocess.run(["ollama", "pull", model], check=True)
     if sys.argv[1:] == ["ollama"]:
         return
     if os.getenv("HF_TOKEN"):
         from huggingface_hub import login
         login(token=os.environ["HF_TOKEN"], add_to_git_credential=False)
+    selection = settings.inference.get("question_selection", "llm")
+    answer_model = settings.inference.get("question_answer_model")
+    if selection != "llm" and answer_model and not installed(answer_model):
+        print(f"Downloading {answer_model}...", flush=True)
+        try:
+            install_answer_model(answer_model)
+        except (OSError, ValueError, subprocess.CalledProcessError) as e:
+            print(f"{answer_model} could not be installed, so the inference "
+                  f"model codes the questionnaire answers. Run the "
+                  f"installation again to retry: {e}", flush=True)
     profile = " ".join(filter(None, [settings.site, settings.usecase]))
     print(f"Preparing the {profile} speech models...", flush=True)
     from coda.dialogue import create_transcriber
