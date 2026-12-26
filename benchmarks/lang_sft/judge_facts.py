@@ -16,7 +16,8 @@ LIST = """\
 List the facts in this account of a death that matter for finding its cause: \
 age and sex, each symptom, its order, duration and severity, symptoms said \
 to be absent, care and treatment, and how and where the person died. Give \
-one short statement per fact, and state absent symptoms as absent.
+one short statement per fact, and state absent symptoms as absent. Write \
+each fact on its own line, with no numbering, headings or other text.
 
 {english}"""
 CHECK = """\
@@ -35,8 +36,6 @@ Facts:
 
 Translation:
 {translation}"""
-FACTS = {"type": "array", "items": {"type": "string"}, "minItems": 5,
-         "maxItems": 25}
 
 
 def verdicts(count):
@@ -46,16 +45,21 @@ def verdicts(count):
                           "maxItems": count, "items": {
                               "enum": ["kept", "changed", "lost"]}},
                 "invented": {"type": "array", "maxItems": 15,
-                             "items": {"type": "string"}}}}
+                             "items": {"type": "string",
+                                       "maxLength": 150}}}}
 
 
-def ask(llm, prompts, schemas):
-    params = [SamplingParams(temperature=0, max_tokens=1500,
-                             structured_outputs=StructuredOutputsParams(
-                                 json=schema)) for schema in schemas]
+def ask(llm, prompts, schemas=None):
+    """Return the replies, parsed if there is a schema for each."""
+    params = SamplingParams(temperature=0, max_tokens=1500)
+    if schemas:
+        params = [SamplingParams(temperature=0, max_tokens=1500,
+                                 structured_outputs=StructuredOutputsParams(
+                                     json=schema)) for schema in schemas]
     outputs = llm.chat([[{"role": "user", "content": p}] for p in prompts],
                        params, chat_template_kwargs={"enable_thinking": False})
-    return [json.loads(o.outputs[0].text) for o in outputs]
+    texts = [o.outputs[0].text for o in outputs]
+    return [json.loads(t) for t in texts] if schemas else texts
 
 
 def read_cases(path):
@@ -85,8 +89,9 @@ if __name__ == "__main__":
                                          "disable_any_whitespace": True})
     stories = sorted({item[4] for item in items})
     if not args.facts.exists():
-        listed = ask(llm, [LIST.format(english=s) for s in stories],
-                     [FACTS] * len(stories))
+        listed = [[line.strip(" -*") for line in text.split("\n")
+                   if line.strip()] for text in ask(
+                       llm, [LIST.format(english=s) for s in stories])]
         args.facts.write_text(json.dumps(dict(zip(stories, listed)),
                                          ensure_ascii=False, indent=1))
     facts = json.loads(args.facts.read_text())

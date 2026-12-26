@@ -181,5 +181,6 @@ if __name__ == "__main__":
             gradient_checkpointing=not seq2seq, dataloader_num_workers=4),
         data_collator=encoder.collate, train_dataset=data)
     trainer.train()
-    model.to(torch.bfloat16).save_pretrained(args.output)
-    encoder.tokenizer.save_pretrained(args.output)
+    if trainer.is_world_process_zero():
+        model.to(torch.bfloat16).save_pretrained(args.output)
+        encoder.tokenizer.save_pretrained(args.output)
