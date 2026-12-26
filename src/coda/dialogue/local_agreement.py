@@ -28,6 +28,12 @@ SPEECH = VadOptions(threshold=0.15, neg_threshold=0.1,
                     min_silence_duration_ms=500, speech_pad_ms=300)
 
 
+def letters(words):
+    """Return the letters and digits of words, in lower case."""
+    return "".join(char for word in words for char in word.text.lower()
+                   if char.isalnum())
+
+
 class LookaheadBuffer(HypothesisBuffer):
     """Commits agreed words that end before `horizon`."""
     horizon = 0
@@ -37,9 +43,11 @@ class LookaheadBuffer(HypothesisBuffer):
 
         Word times shift between decodes, so the split is where the words
         before it match the last committed ones, near the time they ended.
+        A word may be split in two in one decode and not in the next, so they
+        also match when their letters are the same.
         """
         words = [word.with_offset(offset) for word in new_tokens]
-        last = [word.text for word in self.committed_in_buffer[-3:]]
+        last = self.committed_in_buffer[-3:]
 
         def distance(k):
             times = [w.end for w in words[k - 1:k]] if k else []
@@ -47,8 +55,11 @@ class LookaheadBuffer(HypothesisBuffer):
             return min(abs(t - self.last_committed_time) for t in times)
 
         def matches(k):
-            before = [word.text for word in words[max(k - 3, 0):k]]
-            return sum(a == b for a, b in zip(last[::-1], before[::-1]))
+            before = words[max(k - 9, 0):k]
+            same = sum(a.text == b.text
+                       for a, b in zip(last[::-1], before[::-1]))
+            return max(same, sum(letters(before).endswith(letters(last[i:]))
+                                 for i in range(len(last))))
 
         near = [k for k in range(len(words) + 1) if words and distance(k) < 1]
         if near:

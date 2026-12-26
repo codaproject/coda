@@ -25,7 +25,8 @@ from coda.dialogue import (
 from coda.dialogue.faster_whisper import FasterWhisperTranscriber
 from coda.dialogue.finetuned_whisper import decode_options
 from coda.dialogue.indic_conformer import IndicConformerTranscriber
-from coda.dialogue import local_agreement, openai_realtime, whisper_livekit
+from coda.dialogue import local_agreement, mlx_whisper, openai_realtime, \
+    whisper_livekit
 from coda.dialogue.local_agreement import ContextASRProcessor, \
     OnlineASRProcessor
 from coda.dialogue import mms
@@ -338,12 +339,27 @@ def test_limit_retries():
 
 
 def test_decode_in_one_pass():
-    asr = SimpleNamespace(model=lambda audio, **kwargs: kwargs)
+    calls = []
+
+    def decode(audio, **kwargs):
+        calls.append((len(audio), kwargs))
+        # The first decode stops at the token limit in its second word
+        mlx_whisper.DECODES.cut_off = len(calls) == 1
+        words = [{"word": " cough", "start": 0.5, "end": 2.0},
+                 {"word": " fe", "start": 2.0, "end": 5.0}][:3 - len(calls)]
+        return {"language": "sw", "segments": [
+            {"start": 0.5, "end": words[-1]["end"], "words": words}]}
+
+    asr = SimpleNamespace(model=decode)
     limit_retries(asr)
     decode_in_one_pass(asr)
-    assert asr.model(None, language="sw") == {
+    segments = asr.model(np.zeros(80000), language="sw")["segments"]
+    assert [length for length, _ in calls] == [80000, 48000]
+    assert calls[0][1] == {
         "language": "sw", "temperature": TEMPERATURES,
         "hallucination_silence_threshold": math.nan}
+    assert [(w["word"], w["start"], w["end"]) for s in segments
+            for w in s["words"]] == [(" cough", 0.5, 2.0), (" cough", 2.5, 4.0)]
 
 
 def test_best_decode():
@@ -601,6 +617,33 @@ def test_context_processor_commits_a_short_answer(speech):
         assert [w.text for w in commit()[0]] == [" no"]
         assert commit()[0] == []
         online.end_silence(8, 1)
+
+
+@pytest.mark.parametrize("before, after, expected", [
+    ("she cannot", "she can not eat now", "she cannot eat now"),
+    ("she can not", "she cannot eat now", "she can not eat now"),
+    ("a three-month-old", "a three month old baby", "a three-month-old baby"),
+    ("no fever no", "no fever no cough", "no fever no cough")])
+def test_lookahead_buffer_word_split_differently(before, after, expected):
+    from whisperlivekit.timed_objects import ASRToken
+
+    def decode(text):
+        # Letters take as long in both decodes
+        words, end = [], 0
+        for word in text.split():
+            start, end = end, end + 0.1 * len(word)
+            words.append(ASRToken(start, end, f" {word}"))
+        return words
+
+    buffer = local_agreement.LookaheadBuffer()
+    buffer.last_committed_time = 0
+    buffer.horizon = math.inf
+    buffer.insert(decode(before), 0)
+    committed = buffer.flush(agreed=False)
+    buffer.insert(decode(after), 0)
+    committed += buffer.flush(agreed=False)
+    assert "".join(word.text for word in committed).split() \
+        == expected.split()
 
 
 @pytest.mark.parametrize("stuck", [9, 24, 28])
