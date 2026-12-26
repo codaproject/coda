@@ -75,9 +75,12 @@ class Timer:
             features, language=self.token, task="transcribe",
             max_new_tokens=400).tolist()]
         width = max(map(len, texts))
-        output = self.attentive(features, decoder_input_ids=torch.tensor(
-            [self.prompt + t + [end] * (width - len(t)) for t in texts],
-            device=self.device), output_attentions=True, use_cache=False)
+        # The attention maps of the encoder would fill the GPU
+        heard = self.model.get_encoder()(features).last_hidden_state
+        output = self.attentive(
+            encoder_outputs=(heard,), decoder_input_ids=torch.tensor(
+                [self.prompt + t + [end] * (width - len(t)) for t in texts],
+                device=self.device), output_attentions=True, use_cache=False)
         attention = torch.stack([output.cross_attentions[layer][:, head]
                                  for layer, head in self.heads], 1).float()
         # The attention at each token is for the one that follows it
