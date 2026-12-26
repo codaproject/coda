@@ -10,11 +10,14 @@ source /projects/gyorilab/ben/env.sh
 deactivate
 source /projects/gyorilab/ben/venvs/vllm_cu129/bin/activate
 extra=/projects/gyorilab/ben/venvs/lang_vllm_extra
-pip install -q --no-deps --target $extra transformers==5.14.1 \
-    sacrebleu portalocker tabulate colorama lxml
+rm -rf $extra
+# vLLM needs the numpy it was installed with
+pip install -q --target $extra transformers==5.14.1 sacrebleu \
+    numpy==$(python -c "import numpy; print(numpy.__version__)")
 PYTHONPATH=$extra python - <<'P'
 import huggingface_hub, sacrebleu, tokenizers, transformers, vllm
 from transformers.models import gemma4
 print(transformers.__version__, tokenizers.__version__,
       huggingface_hub.__version__, vllm.__version__)
+from vllm import LLM
 P
