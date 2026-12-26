@@ -73,16 +73,23 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("translations", nargs="+", type=Path)
     parser.add_argument("--model", default="google/gemma-4-31B-it")
+    parser.add_argument("--facts", type=Path, required=True,
+                        help="Facts by narrative, listed if not there yet")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     items = [(path.stem, *key, text) for path in args.translations
              for key, text in read_cases(path).items()]
     llm = LLM(model=args.model, max_model_len=8192,
-              gpu_memory_utilization=0.9)
+              gpu_memory_utilization=0.9,
+              structured_outputs_config={"backend": "xgrammar",
+                                         "disable_any_whitespace": True})
     stories = sorted({item[4] for item in items})
-    facts = dict(zip(stories, ask(
-        llm, [LIST.format(english=s) for s in stories],
-        [FACTS] * len(stories))))
+    if not args.facts.exists():
+        listed = ask(llm, [LIST.format(english=s) for s in stories],
+                     [FACTS] * len(stories))
+        args.facts.write_text(json.dumps(dict(zip(stories, listed)),
+                                         ensure_ascii=False, indent=1))
+    facts = json.loads(args.facts.read_text())
     answers = ask(llm, [CHECK.format(
         facts="\n".join(f"{i}. {f}" for i, f in
                         enumerate(facts[item[4]], 1)),

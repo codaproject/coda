@@ -13,4 +13,4 @@ cd /projects/gyorilab/ben/src/coda_lang
 out=/projects/gyorilab/ben/coda_lang/facts
 mkdir -p $out
 name=$1; shift
-python judge_facts.py "$@" --output $out/$name.json
+python judge_facts.py "$@" --facts $out/listed.json --output $out/$name.json
