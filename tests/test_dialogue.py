@@ -112,7 +112,10 @@ def test_finetuned_models_selectable():
     for cls in (FasterWhisperTranscriber, WhisperLiveKitTranscriber):
         for model, language in (("anv-tso-turbo", "ts"),
                                 ("anv-zul-turbo", "zu"),
-                                ("anv-sot-turbo", "st")):
+                                ("anv-sot-turbo", "st"),
+                                ("coda-tso-turbo", "ts"),
+                                ("coda-zul-turbo", "zu"),
+                                ("coda-sot-turbo", "st")):
             assert model in cls.MODELS
             assert cls.normalize_language(language) == language
 
@@ -120,6 +123,7 @@ def test_finetuned_models_selectable():
 def test_decode_options():
     assert decode_options("anv-tso-turbo", "ts") == ("sw", False)
     assert decode_options("anv-zul-turbo", "zu") == ("en", False)
+    assert decode_options("coda-sot-turbo", "st") == ("en", False)
     assert decode_options("small", "ts") == ("ts", True)
     assert decode_options("small", "en") == ("en", True)
 

@@ -51,6 +51,34 @@ FINETUNED_MODELS = {
         decode_language="en",
         condition_on_previous_text=False,
     ),
+    # Trained on speech recorded across a room, with noise
+    "coda-tso-turbo": FinetunedWhisper(
+        ct2=Checkpoint("gyorilab/coda-whisper-tso-ct2",
+                       "f0a4f5fbf4668b23751127a3bcf325ea63790ccb"),
+        mlx=Checkpoint("gyorilab/coda-whisper-tso-mlx",
+                       "7ce08458aeb307ff678b21e0b96c7b7433ba1944"),
+        language="ts",
+        decode_language="sw",
+        condition_on_previous_text=False,
+    ),
+    "coda-zul-turbo": FinetunedWhisper(
+        ct2=Checkpoint("gyorilab/coda-whisper-zul-ct2",
+                       "13108324cfd9f3c1725dbe911d3006bd230317cb"),
+        mlx=Checkpoint("gyorilab/coda-whisper-zul-mlx",
+                       "f4d6bb08366f1088a80c2831eca79e51b346d1a8"),
+        language="zu",
+        decode_language="en",
+        condition_on_previous_text=False,
+    ),
+    "coda-sot-turbo": FinetunedWhisper(
+        ct2=Checkpoint("gyorilab/coda-whisper-sot-ct2",
+                       "cfa57255b70830ae08dabc72129790e7a5ba4673"),
+        mlx=Checkpoint("gyorilab/coda-whisper-sot-mlx",
+                       "eaef12e109a6301a17531b19c9ab926db5ff63b8"),
+        language="st",
+        decode_language="en",
+        condition_on_previous_text=False,
+    ),
 }
 
 # Languages the fine-tunes add beyond Whisper's own
