@@ -78,33 +78,42 @@ def write(llm, count, causes):
             for row, text in zip(rows, texts)]
 
 
-def translate_nllb(name, rows):
-    """Translate with an NLLB model, which has to be told the languages."""
+def run_nllb(name, texts, langs, reverse=False, batch=128, beams=4):
+    """Translate English texts, or into English, sentence by sentence."""
     import torch
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
-    tokenizer = AutoTokenizer.from_pretrained(name, src_lang="eng_Latn")
+    device = "cuda" if torch.cuda.is_available() else "mps"
+    tokenizer = AutoTokenizer.from_pretrained(name)
     model = AutoModelForSeq2SeqLM.from_pretrained(
-        name, dtype=torch.float16).cuda().eval()
-    sentences = [(i, sentence) for i, row in enumerate(rows) for sentence in
-                 re.split(r"(?<=[.!?])\s+", row["english"])]
-    sentences.sort(key=lambda s: (rows[s[0]]["lang"], len(s[1])))
-    texts = {}
-    for lang, group in groupby(sentences, lambda s: rows[s[0]]["lang"]):
+        name, dtype=torch.float16).to(device).eval()
+    sentences = [(lang, i, sentence) for i, (lang, text) in
+                 enumerate(zip(langs, texts)) for sentence in
+                 re.split(r"(?<=[.!?])\s+", text)]
+    sentences.sort(key=lambda s: (s[0], len(s[2])))
+    done = {}
+    for lang, group in groupby(sentences, lambda s: s[0]):
         group = list(group)
-        for at in range(0, len(group), 128):
-            batch = group[at:at + 128]
-            inputs = tokenizer([s for _, s in batch], return_tensors="pt",
-                               padding=True).to("cuda")
+        source, target = "eng_Latn", NLLB[lang]
+        if reverse:
+            source, target = target, source
+        tokenizer.src_lang = source
+        for at in range(0, len(group), batch):
+            part = group[at:at + batch]
+            inputs = tokenizer([s for *_, s in part], return_tensors="pt",
+                               padding=True, truncation=True,
+                               max_length=200).to(device)
             with torch.inference_mode():
                 output = model.generate(
-                    **inputs, num_beams=4, max_new_tokens=200,
+                    **inputs, num_beams=beams, max_new_tokens=200,
                     no_repeat_ngram_size=3, forced_bos_token_id=
-                    tokenizer.convert_tokens_to_ids(NLLB[lang]))
-            texts.update(zip(batch, tokenizer.batch_decode(
+                    tokenizer.convert_tokens_to_ids(target))
+            done.update(zip(part, tokenizer.batch_decode(
                 output, skip_special_tokens=True)))
-    return [{**row, "source": " ".join(
-        texts[i, s] for s in re.split(r"(?<=[.!?])\s+", row["english"]))}
-        for i, row in enumerate(rows)]
+            if at // batch % 50 == 0:
+                print(lang, at, "of", len(group), flush=True)
+    return [" ".join(done[lang, i, s]
+                     for s in re.split(r"(?<=[.!?])\s+", text))
+            for i, (lang, text) in enumerate(zip(langs, texts))]
 
 
 def get_words(text):
@@ -172,14 +181,17 @@ def translate(llm, rows):
     return [{**row, "source": text} for row, text in zip(rows, texts)]
 
 
-def check(llm, rows):
-    """Add how close each translation comes to the English when reversed."""
-    texts = chat(llm, [TRANSLATE.format(
+def translate_back(llm, rows):
+    return map(bare, chat(llm, [TRANSLATE.format(
         source=NAMES[r["lang"]], target="English", text=r["source"])
-        for r in rows], temperature=0)
+        for r in rows], temperature=0))
+
+
+def add_agreement(rows, texts):
+    """Add how close each translation comes to the English when reversed."""
     return [{**row, "back": text, "agreement":
              sentence_chrf(text, [row["english"]]).score}
-            for row, text in zip(rows, map(bare, texts))]
+            for row, text in zip(rows, texts)]
 
 
 if __name__ == "__main__":
@@ -206,8 +218,14 @@ if __name__ == "__main__":
     else:
         rows = [json.loads(line) for line in open(args.input[0])]
         rows = [r for r in rows if r["lang"] in args.langs]
+    langs = [r["lang"] for r in rows]
     if args.step == "translate" and "nllb" in args.model:
-        rows = translate_nllb(args.model, rows)
+        texts = run_nllb(args.model, [r["english"] for r in rows], langs)
+        rows = [{**row, "source": t} for row, t in zip(rows, texts)]
+    elif args.step == "check" and "nllb" in args.model:
+        rows = add_agreement(rows, run_nllb(
+            args.model, [r["source"] for r in rows], langs, reverse=True,
+            batch=48, beams=1))
     elif args.step != "pick":
         from vllm import LLM
         llm = LLM(model=args.model, max_model_len=4096,
@@ -219,8 +237,8 @@ if __name__ == "__main__":
                           if row["icd10_codes"]]
             rows = write(llm, args.count, causes)
         else:
-            rows = {"translate": translate,
-                    "check": check}[args.step](llm, rows)
+            rows = translate(llm, rows) if args.step == "translate" else \
+                add_agreement(rows, translate_back(llm, rows))
     with open(args.output, "w") as out:
         for row in rows:
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
