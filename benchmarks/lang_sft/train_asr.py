@@ -14,6 +14,8 @@ from transformers import (Seq2SeqTrainer, Seq2SeqTrainingArguments,
 from audio import RATE, Room, decode
 
 MAX_SAMPLES = 30 * RATE
+# Tokens before the text
+PREFIX = 4
 
 
 class Collator:
@@ -33,10 +35,8 @@ class Collator:
         longest = 1 if rng.random() < 0.8 else 8
         return np.zeros(int(rng.uniform(0.2, longest) * RATE), np.float32)
 
-    def __call__(self, rows):
-        rng = np.random.default_rng(torch.randint(2 ** 31, (1,)).item())
-        clips = [(decode(r["audio"]["bytes"]), clean_text(r["text"]))
-                 for r in rows]
+    def mix(self, clips, rng):
+        """Return windows of (audio, text) from clips, joined and augmented."""
         joined = []
         for audio, text in clips:
             pause = self.silence(rng)
@@ -49,7 +49,7 @@ class Collator:
                         rng.random() < 0.2:
                     audio = np.concatenate([pause, audio, pause])
                 joined.append((audio[:MAX_SAMPLES], text))
-        audios, labels = [], []
+        windows = []
         for audio, text in joined:
             if rng.random() > self.clean:
                 voice = clips[rng.integers(len(clips))][0] \
@@ -57,14 +57,18 @@ class Collator:
                 audio = self.room(audio, rng, voice)
             if rng.random() < self.empty:
                 audio, text = self.room.noise(len(audio), rng), ""
-            audios.append(audio)
-            ids = self.processor.tokenizer(
-                text, add_special_tokens=False).input_ids
-            labels.append(self.prefix + ids[:440] +
-                          [self.processor.tokenizer.eos_token_id])
+            windows.append((audio, text))
+        return windows
+
+    def features(self, windows):
+        """Return model inputs for windows of (audio, prefix, text)."""
+        labels = [prefix + self.processor.tokenizer(
+            text, add_special_tokens=False).input_ids[:440] +
+            [self.processor.tokenizer.eos_token_id]
+            for _, prefix, text in windows]
         features = self.processor.feature_extractor(
-            audios, sampling_rate=RATE, return_tensors="pt",
-            return_attention_mask=False).input_features
+            [audio for audio, _, _ in windows], sampling_rate=RATE,
+            return_tensors="pt", return_attention_mask=False).input_features
         width = max(map(len, labels))
         labels = torch.tensor([x + [-100] * (width - len(x))
                                for x in labels])
@@ -72,9 +76,23 @@ class Collator:
             labels[:, :-1] == -100, self.processor.tokenizer.eos_token_id)
         targets = labels[:, 1:].clone()
         # The language and task tokens are given at inference
-        targets[:, :len(self.prefix) - 1] = -100
+        targets[:, :PREFIX - 1] = -100
         return {"input_features": features, "decoder_input_ids": decoder,
                 "labels": targets}
+
+    def __call__(self, rows):
+        rng = np.random.default_rng(torch.randint(2 ** 31, (1,)).item())
+        clips = [(decode(r["audio"]["bytes"]), clean_text(r["text"]))
+                 for r in rows]
+        return self.features([(audio, self.prefix, text)
+                              for audio, text in self.mix(clips, rng)])
+
+
+def get_prefix(processor, language, task="transcribe"):
+    """Return the tokens that start a decode."""
+    return processor.tokenizer.convert_tokens_to_ids(
+        ["<|startoftranscript|>", f"<|{language}|>", f"<|{task}|>",
+         "<|notimestamps|>"])
 
 
 def clean_text(text):
@@ -124,9 +142,6 @@ if __name__ == "__main__":
 
     processor = WhisperProcessor.from_pretrained(
         "openai/whisper-large-v3-turbo")
-    convert = processor.tokenizer.convert_tokens_to_ids
-    prefix = convert(["<|startoftranscript|>", f"<|{args.language}|>",
-                      "<|transcribe|>", "<|notimestamps|>"])
     model = WhisperForConditionalGeneration.from_pretrained(
         args.model, dtype=torch.float32, attn_implementation="sdpa")
     model.config.apply_spec_augment = True
@@ -145,8 +160,9 @@ if __name__ == "__main__":
             save_steps=1000, save_total_limit=1, report_to=[],
             dataloader_num_workers=args.workers,
             remove_unused_columns=False),
-        data_collator=Collator(processor, prefix, Room(args.rooms),
-                               args.clean, args.join, args.empty),
+        data_collator=Collator(processor, get_prefix(processor, args.language),
+                               Room(args.rooms), args.clean, args.join,
+                               args.empty),
         train_dataset=data)
     trainer.train()
     model.half().save_pretrained(args.output)
