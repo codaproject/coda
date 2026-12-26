@@ -80,7 +80,7 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=float, default=2)
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--lr", type=float, default=2e-5)
-    parser.add_argument("--batch", type=int, default=32)
+    parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
@@ -98,7 +98,8 @@ if __name__ == "__main__":
         args=Seq2SeqTrainingArguments(
             output_dir=args.output, num_train_epochs=args.epochs,
             max_steps=args.max_steps, learning_rate=args.lr,
-            per_device_train_batch_size=args.batch, warmup_steps=300,
+            per_device_train_batch_size=args.batch,
+            gradient_accumulation_steps=2, warmup_steps=300,
             lr_scheduler_type="cosine", weight_decay=0.01, bf16=True,
             tf32=True, optim="adamw_torch_fused", logging_steps=25,
             save_steps=1000, save_total_limit=1, report_to=[],
