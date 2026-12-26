@@ -21,4 +21,5 @@ name=$work/again-$(basename $model)
     --input $work/english.jsonl --output $name.jsonl
 export HF_HOME=/projects/gyorilab/ben/hf
 python write_interviews.py check --model google/gemma-4-31B-it \
-    --input $name.jsonl --output $name-checked.jsonl
+    --langs $@ \
+    --input $name.jsonl --output $name-$1-checked.jsonl
