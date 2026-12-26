@@ -75,15 +75,23 @@ def word_errors(hypotheses, transcripts):
     return heard
 
 
-def interview_examples(path, heard, agreement):
+def interviews(path, agreement, test=False):
+    """Return the written interviews to train on, or the one in 60 to test."""
+    return [row for row in read(path) if row["agreement"] >= agreement and
+            (int(row["id"].split("-")[1]) % 60 == 0) == test]
+
+
+def mishear(text, heard):
+    """Return a text with the word errors of the speech model."""
+    words = [random.choice(heard.get(w) or [w]) for w in strip(text).split()]
+    return " ".join(" ".join(words).split())
+
+
+def interview_examples(rows, heard):
     """Return written interviews as they are, stripped and misheard."""
-    for row in read(path):
-        if row["agreement"] < agreement:
-            continue
-        plain = strip(row["source"])
-        misheard = " ".join(random.choice(heard[row["lang"]].get(w) or [w])
-                            for w in plain.split())
-        for source in (row["source"], plain, " ".join(misheard.split())):
+    for row in rows:
+        for source in (row["source"], strip(row["source"]),
+                       mishear(row["source"], heard[row["lang"]])):
             yield {"lang": row["lang"], "source": source,
                    "english": row["english"]}
 
@@ -158,8 +166,8 @@ if __name__ == "__main__":
                 *gold_examples(args.gold)]
     if args.interviews:
         heard = word_errors(args.hypotheses, args.teachers[0])
-        examples += interview_examples(args.interviews, heard,
-                                       args.agreement)
+        examples += interview_examples(
+            interviews(args.interviews, args.agreement), heard)
     print(len(examples), "examples", flush=True)
     data = Dataset.from_list(examples).map(
         encoder.encode, remove_columns=["lang", "source", "english"],
