@@ -91,22 +91,27 @@ class ContextASRProcessor(OnlineASRProcessor):
         self.decoded = 0
 
     def start_silence(self):
-        self.decoded = 0
-        return super().start_silence()
+        return self.process_iter(paused=True)
 
-    def process_iter(self):
-        """Return the newly committed words and the time decoded up to."""
+    def process_iter(self, paused=False):
+        """Return the newly committed words and the time decoded up to.
+
+        At a pause these are all the words not committed yet.
+        """
         end = self.get_audio_buffer_end_time()
         held, self.held = list(self.held), ()
-        if len(self.audio_buffer) - self.decoded < STEP * self.SAMPLING_RATE:
-            return held, end
+        new = len(self.audio_buffer) - self.decoded
+        if not new or not paused and new < STEP * self.SAMPLING_RATE:
+            # The last decode has all the words there are at a pause
+            rest = self._commit_rest() if paused else []
+            return held + rest, end
         self.decoded = len(self.audio_buffer)
         words = self._decode()
         buffer = self.transcript_buffer
         buffer.insert(words, self.buffer_time_offset)
         latest = buffer.new
         # A microphone never gives a second of zeros, a paused recording does
-        paused = not self.audio_buffer[-self.SAMPLING_RATE:].any()
+        paused = paused or not self.audio_buffer[-self.SAMPLING_RATE:].any()
         buffer.horizon = math.inf if paused else end - LOOKAHEAD
         committed = buffer.flush(agreed=not paused)
         if len(self.audio_buffer) > MAX_BUFFER * self.SAMPLING_RATE:
@@ -122,6 +127,14 @@ class ContextASRProcessor(OnlineASRProcessor):
         self.committed.extend(committed)
         return held + committed, end
 
+    def _commit_rest(self):
+        """Return the words of the last decode that are not committed yet."""
+        buffer = self.transcript_buffer
+        buffer.horizon, buffer.new = math.inf, buffer.buffer
+        committed = buffer.flush(agreed=False)
+        self.committed.extend(committed)
+        return committed
+
     def _decode(self):
         """Return the words of the buffer that are where there is speech."""
         speech = [(span["start"] / self.SAMPLING_RATE,
@@ -135,6 +148,4 @@ class ContextASRProcessor(OnlineASRProcessor):
             word.start < end and word.end > start for start, end in speech)]
 
     def finish(self):
-        self.decoded = 0
-        committed, end = self.process_iter()
-        return committed + self.transcript_buffer.buffer, end
+        return self.start_silence()

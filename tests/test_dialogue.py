@@ -25,7 +25,8 @@ from coda.dialogue.faster_whisper import FasterWhisperTranscriber
 from coda.dialogue.finetuned_whisper import decode_options
 from coda.dialogue.indic_conformer import IndicConformerTranscriber
 from coda.dialogue import local_agreement, openai_realtime, whisper_livekit
-from coda.dialogue.local_agreement import ContextASRProcessor
+from coda.dialogue.local_agreement import ContextASRProcessor, \
+    OnlineASRProcessor
 from coda.dialogue.openai_realtime import LinearResampler, OpenAITranscriber
 from coda.dialogue.mlx_whisper import TEMPERATURES, best_decode, \
     decode_in_one_pass, limit_retries
@@ -300,7 +301,7 @@ async def test_whisper_livekit_stream_keeps_every_word(monkeypatch):
     class FakeAudioProcessor:
         def __init__(self, transcription_engine):
             self.tokens_alignment = SimpleNamespace()
-            self.transcription = None
+            self.transcription = OnlineASRProcessor(EdgeDeafASR())
             processors.append(self)
 
         async def create_tasks(self):
@@ -321,9 +322,10 @@ async def test_whisper_livekit_stream_keeps_every_word(monkeypatch):
 
     monkeypatch.setattr(whisperlivekit, "AudioProcessor", FakeAudioProcessor)
     transcriber = WhisperLiveKitTranscriber.__new__(WhisperLiveKitTranscriber)
-    transcriber._engine = None
+    transcriber._engine = SimpleNamespace(asr=EdgeDeafASR())
     assert [e async for e in transcriber.stream(audio())] == []
     [processor] = processors
+    assert isinstance(processor.transcription, ContextASRProcessor)
     assert processor.tokens_alignment._retention_seconds == math.inf
 
 
@@ -438,6 +440,7 @@ class EdgeDeafASR:
     Each sample of its audio is the number of the word being said.
     """
     sep, tokenizer, confidence_validation = " ", None, False
+    jitter = 0
     buffer_trimming, buffer_trimming_sec = "segment", 15
 
     def transcribe(self, audio, init_prompt=None):
@@ -447,7 +450,8 @@ class EdgeDeafASR:
         texts = [f" {int(n)}" for n in heard]
         texts[:1], texts[-2:] = [" uh"], [f" um{len(heard)}"] * 2
         from whisperlivekit.timed_objects import ASRToken
-        return [ASRToken(i / 2, i / 2 + 0.5, t)
+        self.jitter = -self.jitter
+        return [ASRToken(i / 2 + self.jitter, i / 2 + 0.5 + self.jitter, t)
                 for i, t in enumerate(texts[:len(heard)])]
 
 
@@ -460,9 +464,12 @@ def speech(monkeypatch):
     monkeypatch.setattr(local_agreement, "get_speech_timestamps", spans)
 
 
+@pytest.mark.parametrize("jitter", [0, 0.2])
 @pytest.mark.parametrize("silence", [None, 0.5, 8])
-def test_context_processor_commits_each_word_once(speech, silence):
-    online = ContextASRProcessor(EdgeDeafASR())
+def test_context_processor_commits_each_word_once(speech, silence, jitter):
+    asr = EdgeDeafASR()
+    asr.jitter = jitter
+    online = ContextASRProcessor(asr)
     words = []
     for second in range(60):
         chunk = np.repeat([2.0 * second, 2 * second + 1], 8000)
@@ -477,9 +484,9 @@ def test_context_processor_commits_each_word_once(speech, silence):
     # The samples of a short pause are zero
     heard = [n for n in heard if n]
     assert heard == sorted(set(heard))
-    # Only the words around a long pause are at an edge
+    # Only the words around a pause are at an edge
     missing = set(range(1, 118)) - set(heard)
-    assert missing <= ({60, 61, 62} if silence == 8 else set())
+    assert missing <= ({60, 61, 62} if silence else set())
 
 
 def test_context_processor_commits_everything_at_a_pause(speech):
@@ -490,6 +497,19 @@ def test_context_processor_commits_everything_at_a_pause(speech):
     words = [w.text.strip() for w in online.process_iter()[0]]
     assert words[1:10] == [str(n) for n in range(2, 11)]
     assert online.process_iter()[0] == online.finish()[0] == []
+
+
+def test_context_processor_commits_a_short_answer(speech):
+    from whisperlivekit.timed_objects import ASRToken
+    asr = EdgeDeafASR()
+    asr.ts_words = lambda heard: [ASRToken(0, 0.6, " no")]
+    online = ContextASRProcessor(asr)
+    for commit in (online.start_silence, online.finish):
+        online.insert_audio_chunk(np.ones(9600))
+        assert online.process_iter()[0] == []
+        assert [w.text for w in commit()[0]] == [" no"]
+        assert commit()[0] == []
+        online.end_silence(8, 1)
 
 
 def test_context_processor_drops_words_without_speech(speech):
