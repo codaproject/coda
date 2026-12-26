@@ -17,15 +17,10 @@ from eval_narratives import CONDITIONS, load_samples, read_audio
 from scoring import score
 from coda.config import settings
 from coda.dialogue import whisper_livekit
-from coda.dialogue.finetuned_whisper import FINETUNED_MODELS, FinetunedWhisper
 
 STEP = 0.25
-MODELS = {"ts": "anv-tso-turbo", "zu": "anv-zul-turbo",
-          "st": "anv-sot-turbo", "tw": "akan-turbo"}
-# Has no published checkpoint, so it needs --model
-FINETUNED_MODELS["akan-turbo"] = FinetunedWhisper(
-    ct2=None, mlx=None, language="tw", decode_language="yo",
-    condition_on_previous_text=False)
+MODELS = {"ts": "coda-tso-turbo", "zu": "coda-zul-turbo",
+          "st": "coda-sot-turbo", "tw": "coda-twi-turbo"}
 
 
 def live_transcriber(lang, model=None):
