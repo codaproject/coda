@@ -3,7 +3,8 @@
 MLX Whisper is the engine WhisperLiveKit runs on Apple Silicon. It decodes a
 buffer, checks the result, and decodes the buffer again at a higher
 temperature when the text is too repetitive or the model too unsure. The
-functions here change how often it retries and which decode it returns.
+functions here change how often it retries, which decode it returns, and what
+it does with audio left after the last word.
 """
 import logging
 import threading
@@ -17,6 +18,8 @@ TEMPERATURES = (0.0, 0.2, 0.4)
 # text is too repetitive above the first, the model unsure below the second
 MAX_COMPRESSION_RATIO = 2.4
 MIN_AVG_LOGPROB = -1.0
+# Length of audio Whisper decodes at once
+WINDOW_SECONDS = 30
 # Decodes of the buffer a thread is transcribing
 DECODES = threading.local()
 
@@ -31,6 +34,24 @@ def limit_retries(asr):
 
     def wrapper(audio, **kwargs):
         return decode(audio, temperature=TEMPERATURES, **kwargs)
+
+    asr.model = wrapper
+
+
+def decode_in_one_pass(asr):
+    """Don't decode the audio after the last word of a buffer separately.
+
+    With word timing on, MLX Whisper decodes what follows the last word again
+    as a buffer of its own, even when it lasts a hundredth of a second, and
+    makes up text for it. It moves on to the next window instead when the
+    remaining audio is under the silence threshold, so the threshold is set
+    to the length of a window.
+    """
+    decode = asr.model
+
+    def wrapper(audio, **kwargs):
+        return decode(audio, hallucination_silence_threshold=WINDOW_SECONDS,
+                      **kwargs)
 
     asr.model = wrapper
 

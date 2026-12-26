@@ -26,7 +26,8 @@ from coda.dialogue.finetuned_whisper import decode_options
 from coda.dialogue.indic_conformer import IndicConformerTranscriber
 from coda.dialogue import openai_realtime, whisper_livekit
 from coda.dialogue.openai_realtime import LinearResampler, OpenAITranscriber
-from coda.dialogue.mlx_whisper import TEMPERATURES, best_decode, limit_retries
+from coda.dialogue.mlx_whisper import TEMPERATURES, best_decode, \
+    decode_in_one_pass, limit_retries
 from coda.dialogue.whisper_livekit import WhisperLiveKitTranscriber, \
     _events_from_response, _collapse_inner, _collapse_loops, _loop_span
 
@@ -241,6 +242,15 @@ def test_limit_retries():
         "language": "en", "temperature": TEMPERATURES}
     # The first decode is greedy, and at most two retries follow
     assert TEMPERATURES[0] == 0 and len(TEMPERATURES) <= 3
+
+
+def test_decode_in_one_pass():
+    asr = SimpleNamespace(model=lambda audio, **kwargs: kwargs)
+    limit_retries(asr)
+    decode_in_one_pass(asr)
+    assert asr.model(None, language="sw") == {
+        "language": "sw", "temperature": TEMPERATURES,
+        "hallucination_silence_threshold": 30}
 
 
 def test_best_decode():
