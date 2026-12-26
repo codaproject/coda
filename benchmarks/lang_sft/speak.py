@@ -60,6 +60,9 @@ if __name__ == "__main__":
     parser.add_argument("--lang", required=True, choices=VOICES)
     parser.add_argument("--agreement", type=float, default=45)
     parser.add_argument("--limit", type=int, default=8000)
+    parser.add_argument("--part", type=int, default=0,
+                        help="Which part of the passages to speak")
+    parser.add_argument("--parts", type=int, default=1)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     rng = random.Random(0)
@@ -70,7 +73,8 @@ if __name__ == "__main__":
     texts = [(row["id"], *part) for row in rows
              for part in pieces(row, rng.randint(12, 55))]
     rng.shuffle(texts)
-    texts = texts[:args.limit]
+    texts = texts[:args.limit][args.part::args.parts]
+    rng.seed(args.part)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     out = []
     for n, name in enumerate(VOICES[args.lang]):
