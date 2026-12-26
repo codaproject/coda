@@ -6,7 +6,6 @@
 #SBATCH --time=2:00:00
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Build the training environment for the shared nodes with CUDA 12 drivers.
-# Use it with VENV=lang_cu129 sbatch --partition=gpu --gres=gpu:h200:1 ...
 source /projects/gyorilab/ben/env.sh
 deactivate
 set -e

@@ -8,7 +8,7 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Usage: sbatch translate.sbatch <inputs> <model:prompt[:vllm json]>...
 # Reads <inputs>.jsonl, writes to mt/ for mt_inputs, else to mt/<inputs>/.
-source /projects/gyorilab/ben/env.sh
+source /projects/gyorilab/ben/src/coda_lang/cluster/vllm_env.sh
 export HF_HOME=/scratch/b.gyori/hf
 base=/projects/gyorilab/ben/coda_lang
 cd /projects/gyorilab/ben/src/coda_lang

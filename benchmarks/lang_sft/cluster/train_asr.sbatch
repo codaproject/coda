@@ -8,10 +8,7 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Usage: sbatch train_asr.sbatch <name> <language token> <base model>
 #     <text field> <train glob> <test glob> [train_asr.py arguments]
-source /projects/gyorilab/ben/env.sh
-deactivate
-source /projects/gyorilab/ben/venvs/${VENV:-lang}/bin/activate
-export HF_HOME=/scratch/b.gyori/hf
+source /projects/gyorilab/ben/src/coda_lang/cluster/train_env.sh
 data=/scratch/b.gyori/lang
 models=/scratch/b.gyori/lang/models
 results=/projects/gyorilab/ben/coda_lang/asr

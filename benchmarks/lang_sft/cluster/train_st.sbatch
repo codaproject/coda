@@ -8,10 +8,7 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Fine-tune Whisper to translate speech.
 # Usage: sbatch train_st.sbatch <name> [train_st.py arguments]
-source /projects/gyorilab/ben/env.sh
-deactivate
-source /projects/gyorilab/ben/venvs/${VENV:-lang}/bin/activate
-export HF_HOME=/scratch/b.gyori/hf
+source /projects/gyorilab/ben/src/coda_lang/cluster/train_env.sh
 data=/scratch/b.gyori/lang
 cd /projects/gyorilab/ben/src/coda_lang
 name=$1; shift

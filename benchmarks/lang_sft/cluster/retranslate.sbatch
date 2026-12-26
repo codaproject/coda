@@ -8,7 +8,7 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Translate the passages of some languages with another model and check them.
 # Usage: sbatch retranslate.sbatch <model> <lang>...
-source /projects/gyorilab/ben/env.sh
+source /projects/gyorilab/ben/src/coda_lang/cluster/vllm_env.sh
 set -e
 work=/scratch/b.gyori/lang/interviews
 cd /projects/gyorilab/ben/src/coda_lang
@@ -17,7 +17,7 @@ model=$1; shift
     export HF_HOME=/projects/gyorilab/ben/hf ||
     export HF_HOME=/scratch/b.gyori/hf
 name=$work/again-$(basename $model)
-python write_interviews.py translate --model $model --langs $@ \
+[ -f $name.jsonl ] || python write_interviews.py translate --model $model --langs $@ \
     --input $work/english.jsonl --output $name.jsonl
 export HF_HOME=/projects/gyorilab/ben/hf
 python write_interviews.py check --model google/gemma-4-31B-it \

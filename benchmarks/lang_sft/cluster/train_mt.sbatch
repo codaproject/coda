@@ -9,12 +9,9 @@
 # Fine-tune a translation model on the teacher translations.
 # Uses every GPU it is given, --batch is the size on each.
 # Usage: sbatch train_mt.sbatch <name> <base model> [train_mt.py arguments]
-source /projects/gyorilab/ben/env.sh
-deactivate
-source /projects/gyorilab/ben/venvs/${VENV:-lang}/bin/activate
+source /projects/gyorilab/ben/src/coda_lang/cluster/train_env.sh
 # Fast kernels for the linear attention layers of Qwen3.5, and chrF
 pip install -q flash-linear-attention sacrebleu rapidfuzz
-export HF_HOME=/scratch/b.gyori/hf
 data=/scratch/b.gyori/lang
 cd /projects/gyorilab/ben/src/coda_lang
 name=$1; base=$2; shift 2

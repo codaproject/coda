@@ -8,7 +8,7 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Translate the speech transcripts with one teacher model.
 # Usage: sbatch teach.sbatch <model> <prompt> [vllm json]
-source /projects/gyorilab/ben/env.sh
+source /projects/gyorilab/ben/src/coda_lang/cluster/vllm_env.sh
 work=/scratch/b.gyori/lang/mt
 mkdir -p $work
 cd /projects/gyorilab/ben/src/coda_lang

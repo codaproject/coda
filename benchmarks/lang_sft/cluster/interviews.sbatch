@@ -8,7 +8,7 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Write, translate and check interview passages to train translation on.
 # Usage: sbatch interviews.sbatch [passages per language]
-source /projects/gyorilab/ben/env.sh
+source /projects/gyorilab/ben/src/coda_lang/cluster/vllm_env.sh
 set -e
 pip list 2>/dev/null | grep -q sacrebleu || pip install -q sacrebleu
 work=/scratch/b.gyori/lang/interviews

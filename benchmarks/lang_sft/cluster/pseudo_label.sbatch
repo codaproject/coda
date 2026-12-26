@@ -8,10 +8,7 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Transcribe the untranscribed Akan speech.
 # Usage: sbatch pseudo_label.sbatch <model> <second model>
-source /projects/gyorilab/ben/env.sh
-deactivate
-source /projects/gyorilab/ben/venvs/${VENV:-lang}/bin/activate
-export HF_HOME=/scratch/b.gyori/hf
+source /projects/gyorilab/ben/src/coda_lang/cluster/train_env.sh
 data=/scratch/b.gyori/lang
 cd /projects/gyorilab/ben/src/coda_lang
 python pseudo_label.py --models $data/models/$1 $data/models/$2 \

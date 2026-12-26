@@ -8,7 +8,7 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Judge which facts survive translation.
 # Usage: sbatch judge.sbatch <output name> <translations>...
-source /projects/gyorilab/ben/env.sh
+source /projects/gyorilab/ben/src/coda_lang/cluster/vllm_env.sh
 cd /projects/gyorilab/ben/src/coda_lang
 out=/projects/gyorilab/ben/coda_lang/facts
 mkdir -p $out

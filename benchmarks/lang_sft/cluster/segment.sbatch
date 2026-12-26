@@ -8,11 +8,8 @@
 #SBATCH --output=/projects/gyorilab/ben/logs/%x-%j.log
 # Cut the long recordings of a language into training clips.
 # Usage: sbatch segment.sbatch <model name> <anv folder> <language token>
-source /projects/gyorilab/ben/env.sh
-deactivate
-source /projects/gyorilab/ben/venvs/${VENV:-lang}/bin/activate
+source /projects/gyorilab/ben/src/coda_lang/cluster/train_env.sh
 pip install -q rapidfuzz numba
-export HF_HOME=/scratch/b.gyori/hf
 data=/scratch/b.gyori/lang
 mkdir -p $data/anv_long/$2
 cd /projects/gyorilab/ben/src/coda_lang
