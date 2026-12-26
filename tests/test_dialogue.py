@@ -251,7 +251,7 @@ def test_decode_in_one_pass():
     decode_in_one_pass(asr)
     assert asr.model(None, language="sw") == {
         "language": "sw", "temperature": TEMPERATURES,
-        "hallucination_silence_threshold": 30}
+        "hallucination_silence_threshold": math.nan}
 
 
 def test_best_decode():
