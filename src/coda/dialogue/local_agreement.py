@@ -5,7 +5,14 @@ two decodes in a row agree on. Decodes follow each other within a fraction of
 a second, so they agree on words at the very end of the buffer, where Whisper
 is least accurate. The buffer is also cut right after the last committed word,
 which leaves the next decodes without anything before the speech they hear.
+
+Whisper makes up text for audio without speech, so words are dropped where a
+speech detector hears none. The detector is set to be sensitive, since missed
+speech in a noisy room costs more than an invented word.
 """
+import math
+
+from faster_whisper.vad import VadOptions, get_speech_timestamps
 from whisperlivekit.local_agreement.online_asr import HypothesisBuffer, \
     OnlineASRProcessor
 
@@ -17,6 +24,8 @@ CONTEXT = 8
 MAX_BUFFER = 24
 # Seconds of new audio to wait for between decodes
 STEP = 1
+SPEECH = VadOptions(threshold=0.15, neg_threshold=0.1,
+                    min_silence_duration_ms=500, speech_pad_ms=300)
 
 
 class LookaheadBuffer(HypothesisBuffer):
@@ -92,15 +101,16 @@ class ContextASRProcessor(OnlineASRProcessor):
         if len(self.audio_buffer) - self.decoded < STEP * self.SAMPLING_RATE:
             return held, end
         self.decoded = len(self.audio_buffer)
-        words = self.asr.ts_words(self.asr.transcribe(
-            self.audio_buffer, init_prompt=self.prompt()[0]))
+        words = self._decode()
         buffer = self.transcript_buffer
-        buffer.horizon = end - LOOKAHEAD
         buffer.insert(words, self.buffer_time_offset)
         latest = buffer.new
-        committed = buffer.flush()
+        # A microphone never gives a second of zeros, a paused recording does
+        paused = not self.audio_buffer[-self.SAMPLING_RATE:].any()
+        buffer.horizon = math.inf if paused else end - LOOKAHEAD
+        committed = buffer.flush(agreed=not paused)
         if len(self.audio_buffer) > MAX_BUFFER * self.SAMPLING_RATE:
-            cut = buffer.horizon - CONTEXT
+            cut = end - LOOKAHEAD - CONTEXT
             if buffer.last_committed_time < cut:
                 # Decodes that keep differing must not hold the audio back
                 buffer.new = latest[len(committed):]
@@ -111,6 +121,18 @@ class ContextASRProcessor(OnlineASRProcessor):
             self.decoded = len(self.audio_buffer)
         self.committed.extend(committed)
         return held + committed, end
+
+    def _decode(self):
+        """Return the words of the buffer that are where there is speech."""
+        speech = [(span["start"] / self.SAMPLING_RATE,
+                   span["end"] / self.SAMPLING_RATE) for span in
+                  get_speech_timestamps(self.audio_buffer, SPEECH)]
+        if not speech:
+            return []
+        words = self.asr.ts_words(self.asr.transcribe(
+            self.audio_buffer, init_prompt=self.prompt()[0]))
+        return [word for word in words if any(
+            word.start < end and word.end > start for start, end in speech)]
 
     def finish(self):
         self.decoded = 0

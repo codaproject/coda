@@ -24,7 +24,8 @@ from coda.dialogue import (
 from coda.dialogue.faster_whisper import FasterWhisperTranscriber
 from coda.dialogue.finetuned_whisper import decode_options
 from coda.dialogue.indic_conformer import IndicConformerTranscriber
-from coda.dialogue import openai_realtime, whisper_livekit
+from coda.dialogue import local_agreement, openai_realtime, whisper_livekit
+from coda.dialogue.local_agreement import ContextASRProcessor
 from coda.dialogue.openai_realtime import LinearResampler, OpenAITranscriber
 from coda.dialogue.mlx_whisper import TEMPERATURES, best_decode, \
     decode_in_one_pass, limit_retries
@@ -450,9 +451,17 @@ class EdgeDeafASR:
                 for i, t in enumerate(texts[:len(heard)])]
 
 
+@pytest.fixture
+def speech(monkeypatch):
+    """Take every sample but the zeros of a silence for speech."""
+    def spans(audio, options):
+        said = np.flatnonzero(audio)
+        return [{"start": said[0], "end": said[-1] + 1}] if len(said) else []
+    monkeypatch.setattr(local_agreement, "get_speech_timestamps", spans)
+
+
 @pytest.mark.parametrize("silence", [None, 0.5, 8])
-def test_context_processor_commits_each_word_once(silence):
-    from coda.dialogue.local_agreement import ContextASRProcessor
+def test_context_processor_commits_each_word_once(speech, silence):
     online = ContextASRProcessor(EdgeDeafASR())
     words = []
     for second in range(60):
@@ -471,3 +480,22 @@ def test_context_processor_commits_each_word_once(silence):
     # Only the words around a long pause are at an edge
     missing = set(range(1, 118)) - set(heard)
     assert missing <= ({60, 61, 62} if silence == 8 else set())
+
+
+def test_context_processor_commits_everything_at_a_pause(speech):
+    online = ContextASRProcessor(EdgeDeafASR())
+    online.insert_audio_chunk(np.repeat(np.arange(1, 11.0), 8000))
+    assert online.process_iter()[0] == []
+    online.insert_audio_chunk(np.zeros(16000))
+    words = [w.text.strip() for w in online.process_iter()[0]]
+    assert words[1:10] == [str(n) for n in range(2, 11)]
+    assert online.process_iter()[0] == online.finish()[0] == []
+
+
+def test_context_processor_drops_words_without_speech(speech):
+    online = ContextASRProcessor(EdgeDeafASR())
+    online.insert_audio_chunk(np.zeros(80000))
+    assert online.process_iter()[0] == []
+    online.insert_audio_chunk(np.repeat(np.arange(1, 11.0), 8000))
+    words = [w.text.strip() for w in online.finish()[0]]
+    assert words[:8] == [str(n) for n in range(1, 9)]
