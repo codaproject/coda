@@ -10,10 +10,10 @@ import csv
 import json
 import random
 import re
+from collections import Counter, defaultdict
 from itertools import groupby
 
 from sacrebleu import sentence_chrf
-from vllm import LLM, SamplingParams
 
 from translate import GPU_SHARE, NAMES, NLLB
 
@@ -58,6 +58,7 @@ PLACES = {"ts": "Limpopo, South Africa", "zu": "KwaZulu-Natal, South Africa",
 
 
 def chat(llm, prompts, **options):
+    from vllm import SamplingParams
     outputs = llm.chat([[{"role": "user", "content": p}] for p in prompts],
                        SamplingParams(max_tokens=600, **options),
                        chat_template_kwargs={"enable_thinking": False})
@@ -106,12 +107,40 @@ def translate_nllb(name, rows):
         for i, row in enumerate(rows)]
 
 
-def pick(paths):
+def get_words(text):
+    return re.findall(r"[^\W\d_]+", text.lower())
+
+
+def get_vocabularies(transcripts):
+    """Return the words seen a few times in the speech of each language."""
+    counts = defaultdict(Counter)
+    for row in map(json.loads, open(transcripts)):
+        counts[row["lang"]].update(get_words(row["source"]))
+    return {lang: {word for word, n in seen.items() if n > 2}
+            for lang, seen in counts.items()}
+
+
+def in_language(row, vocabularies):
+    """Return whether a passage is in the language it should be in.
+
+    Models slip into related languages, such as Setswana for Tsonga, and
+    translate them back correctly, so the agreement does not show it.
+    """
+    words = get_words(row["source"])
+    known = {lang: sum(word in seen for word in words) / max(len(words), 1)
+             for lang, seen in vocabularies.items()}
+    own = known.pop(row["lang"])
+    return own > 0.5 and own - max(known.values()) > 0.15
+
+
+def pick(paths, transcripts):
     """Return the row with the best agreement for each passage."""
+    vocabularies = get_vocabularies(transcripts)
     best = {}
     for row in (json.loads(line) for path in paths for line in open(path)):
-        if row["id"] not in best or \
-                row["agreement"] > best[row["id"]]["agreement"]:
+        if in_language(row, vocabularies) and (
+                row["id"] not in best or
+                row["agreement"] > best[row["id"]]["agreement"]):
             best[row["id"]] = row
     return list(best.values())
 
@@ -147,7 +176,10 @@ if __name__ == "__main__":
     parser.add_argument("--model")
     parser.add_argument("--input", nargs="+",
                         help="Output of the previous step, several to pick")
-    parser.add_argument("--lang", choices=NAMES, help="All by default")
+    parser.add_argument("--langs", nargs="+", choices=NAMES,
+                        default=list(NAMES))
+    parser.add_argument("--transcripts",
+                        help="Transcribed speech, to recognize languages")
     parser.add_argument("--causes", help="WHO VA cause list for writing")
     parser.add_argument("--count", type=int, default=12000,
                         help="Passages per language")
@@ -157,13 +189,14 @@ if __name__ == "__main__":
     if args.step == "write":
         rows = []
     elif args.step == "pick":
-        rows = pick(args.input)
+        rows = pick(args.input, args.transcripts)
     else:
         rows = [json.loads(line) for line in open(args.input[0])]
-        rows = [r for r in rows if args.lang in (None, r["lang"])]
+        rows = [r for r in rows if r["lang"] in args.langs]
     if args.step == "translate" and "nllb" in args.model:
         rows = translate_nllb(args.model, rows)
     elif args.step != "pick":
+        from vllm import LLM
         llm = LLM(model=args.model, max_model_len=4096,
                   gpu_memory_utilization=GPU_SHARE, **args.vllm_args)
         if args.step == "write":
