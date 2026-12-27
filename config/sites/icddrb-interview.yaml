@@ -1,6 +1,10 @@
 # icddr,b community deaths, mostly children, interviews by field workers in
 # Bangla, with clinical notes where available
 
+restricted_models:
+  - gyorilab/coda-who-answers
+  - ai4bharat/indic-conformer-600m-multilingual
+
 app:
   tls: true
   show_clinical_note: true

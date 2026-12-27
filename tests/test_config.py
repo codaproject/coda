@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from coda.config import _settings_files, inference_url, reload_settings, \
-    settings, site_profile, usecase_defaults
+from coda.config import CONFIG_DIR, _settings_files, inference_url, \
+    reload_settings, settings, site_profile, usecase_defaults
 
 RAG_PROMPTS = Path(__file__).parents[1] / "src" / "coda" / "grounding" / \
     "rag_grounder" / "prompts"
@@ -222,3 +222,12 @@ def test_usecase_defaults(monkeypatch, tmp_path):
     files = _settings_files()
     assert files.index(str(usecase_defaults("interview"))) \
         < files.index(str(site_profile("kintampo", "interview")))
+
+
+def test_restricted_models_of_question_sites():
+    model = settings.inference.question_answer_model.split(":")[0]
+    for path in (CONFIG_DIR / "sites").glob("*.yaml"):
+        profile = yaml.safe_load(path.read_text())
+        restricted = profile.get("restricted_models", [])
+        selection = profile["inference"].get("question_selection", "llm")
+        assert (f"gyorilab/{model}" in restricted) == (selection != "llm")

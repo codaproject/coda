@@ -26,6 +26,8 @@ fi
 
 . "$dir/mac/common.sh"
 git checkout --quiet "$(latest_release)"
+# Use the functions of the release
+. mac/common.sh
 ls config/sites | grep -qE "^$site(-.*)?\.yaml$" \
     || fail "No site profile $site in config/sites/"
 mkdir -p "$DATA"

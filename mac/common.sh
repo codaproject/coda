@@ -32,6 +32,13 @@ ask() {
         -e 'end run' "$1" "$ICON" >/dev/null 2>&1
 }
 
+# Ask for a Hugging Face token in a dialog, printing it and failing on "Skip"
+ask_token() {
+    osascript -e 'on run argv' \
+        -e 'text returned of (display dialog (item 1 of argv) with title "CODA" with icon (POSIX file (item 2 of argv)) default answer "" with hidden answer buttons {"Skip", "Continue"} default button "Continue" cancel button "Skip")' \
+        -e 'end run' "$1" "$ICON" 2>/dev/null
+}
+
 # Ask which use case to start, with the given one as default, printing the
 # choice and failing on "Cancel"
 choose_usecase() {
@@ -148,12 +155,36 @@ setup_cases() {
         || echo "Could not add the CODA_Cases shortcut to the Desktop."
 }
 
+# Ask for a Hugging Face token until it can read the profile's restricted
+# models or the user skips it
+check_token() {
+    local models message token
+    while [ -z "${TOKEN_SKIPPED:-}" ] \
+            && models="$(python mac/prepare.py token </dev/null)" \
+            && [ -n "$models" ]; do
+        message="This site needs a Hugging Face token that can read:
+
+$models
+
+Paste the token you received from the CODA team."
+        echo "$message"
+        if token="$(ask_token "$message")"; then
+            export HF_TOKEN="$token"
+        else
+            TOKEN_SKIPPED=1
+            unset HF_TOKEN
+        fi
+    done
+}
+
 prepare() {
     start_ollama || return
     build_grounding || return
     printf '%s\n' "$(site_usecases "$(laptop_site)")" \
         | while read -r usecase; do
-            CODA_USECASE="$usecase" python mac/prepare.py </dev/null || exit
+            export CODA_USECASE="$usecase"
+            check_token
+            python mac/prepare.py </dev/null || exit
         done
 }
 

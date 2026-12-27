@@ -25,6 +25,9 @@ site: ""
 # Use case of the site, chosen when CODA starts: clinical | interview.
 # Empty -> the site's only profile.
 usecase: ""
+# Hugging Face models the site downloads that need a token with access. The
+# Mac installer and updater ask for one if it is missing
+restricted_models: []
 
 app:
   host: 0.0.0.0

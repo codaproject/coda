@@ -1,6 +1,9 @@
 # USP family interviews at the hospital and in the community, children and
 # adults, by nurses and field workers in Portuguese
 
+restricted_models:
+  - gyorilab/coda-who-answers
+
 app:
   tls: true
   show_cod_result: true

@@ -4,8 +4,9 @@ Pulls the profile's Ollama models that are missing and loads its speech model
 once, which caches it, along with its translation model for a non-English
 profile and the WHO VA questionnaire when the profile selects questions with
 it, for which the fine-tuned answer model is optional. With the argument
-``ollama``, only pulls the Ollama models. A ``HF_TOKEN`` in the environment
-is saved for later starts.
+``ollama``, only pulls the Ollama models, and with ``token``, only prints the
+restricted models if the Hugging Face token can't read them all. A
+``HF_TOKEN`` in the environment is saved for later starts.
 """
 import os
 import subprocess
@@ -48,7 +49,30 @@ def install_answer_model(model):
                        check=True)
 
 
+def token_works():
+    """Return whether the token can read the profile's restricted models."""
+    from huggingface_hub import auth_check
+    from huggingface_hub.errors import HfHubHTTPError
+    for model in settings.restricted_models:
+        try:
+            auth_check(model)
+        except HfHubHTTPError as e:
+            if e.response.status_code in (401, 403, 404):
+                return False
+        except OSError:
+            # Offline, so access is unknown
+            pass
+        except ValueError:
+            # Characters that can't be in a token
+            return False
+    return True
+
+
 def main():
+    if sys.argv[1:] == ["token"]:
+        if not token_works():
+            print("\n".join(settings.restricted_models))
+        return
     for model in sorted(ollama_models()):
         if not installed(model):
             print(f"Downloading {model}...", flush=True)

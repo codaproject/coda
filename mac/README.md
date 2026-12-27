@@ -29,13 +29,15 @@ once to trust its local certificate authority so the browser accepts
 `https://localhost:8000`. Before shipping a laptop, turn off Wi-Fi and start
 each of its use cases once.
 
-Profiles that use the `indic-conformer` transcriber need a Hugging Face
-login. Run the installation with a Hugging Face token that has accepted the
-terms of `ai4bharat/indic-conformer-600m-multilingual`:
+Some profiles need a Hugging Face token to download the models they list under
+`restricted_models`. Run the installation with a token that can read them:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/codaproject/coda/main/mac/install.sh | HF_TOKEN=<token> bash -s <site>
 ```
+
+The token is saved on the laptop. If it is missing or can't read these models,
+the installation and each update ask for one in a dialog.
 
 Profiles that select follow-up questions from the WHO VA form need the codalg
 package from a private repository. Add a GitHub token that can read it, which
@@ -45,15 +47,9 @@ is saved on the laptop for later updates:
 curl -fsSL https://raw.githubusercontent.com/codaproject/coda/main/mac/install.sh | CODALG_TOKEN=<token> bash -s <site>
 ```
 
-These profiles also use a fine-tuned model to fill in the form, from the
-private Hugging Face repository `gyorilab/coda-who-answers`. Add an `HF_TOKEN`
-that can read it to the same command. Without it, the LLM fills in the form.
-Only one Hugging Face token is saved, so a site that also uses
-`indic-conformer` needs a token with access to both.
-
-The same command adds the tokens to a laptop that already has CODA, keeping
-its settings. Without the codalg package, CODA starts as usual and the LLM
-writes the follow-up questions.
+The same command adds the token to a laptop that already has CODA, keeping its
+settings. Without the package, CODA starts as usual and the LLM writes the
+follow-up questions.
 
 Everything shown in the CODA Terminal window is also kept in
 `~/Library/Logs/CODA/coda.log`, and saved cases are in `~/CODA_Cases`, which
