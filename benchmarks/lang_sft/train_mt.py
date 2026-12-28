@@ -9,6 +9,7 @@ import argparse
 import json
 import random
 from collections import defaultdict
+from pathlib import Path
 
 import torch
 from datasets import Dataset
@@ -159,6 +160,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch", type=int, default=32)
     # NLLB-3.3B runs out of memory on 80 GB with a split of 4
     parser.add_argument("--split", type=int, default=1)
+    parser.add_argument("--resume", action="store_true")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     random.seed(0)
@@ -192,7 +194,13 @@ if __name__ == "__main__":
             train_sampling_strategy="group_by_length",
             gradient_checkpointing=not seq2seq, dataloader_num_workers=4),
         data_collator=encoder.collate, train_dataset=data)
-    trainer.train()
+    checkpoint = None
+    if args.resume:
+        # The trainer state is written last, so its checkpoint is complete
+        checkpoint = str(max(Path(args.output).glob(
+            "checkpoint-*/trainer_state.json"),
+            key=lambda path: path.stat().st_mtime).parent)
+    trainer.train(resume_from_checkpoint=checkpoint)
     if trainer.is_world_process_zero():
         model.to(torch.bfloat16).save_pretrained(args.output)
         encoder.tokenizer.save_pretrained(args.output)
