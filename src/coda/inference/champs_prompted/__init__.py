@@ -132,6 +132,9 @@ def create_champs_prompted_agent(
                              f"coding")
         from coda.inference.champs_prompted.who_questions import \
             WhoQuestions
+        from coda.inference.champs_prompted.who_answers import \
+            create_answer_client
+        answer_model = settings.inference.get("question_answer_model")
         try:
             child["question_selector"] = WhoQuestions(
                 selection, client,
@@ -141,7 +144,9 @@ def create_champs_prompted_agent(
                     "question_review_of_systems", True),
                 probabilities=settings.inference.get(
                     "question_probabilities", "llm"),
-                region=settings.inference.get("question_region"))
+                region=settings.inference.get("question_region"),
+                answer_client=create_answer_client(answer_model)
+                if answer_model else None)
         except ImportError:
             logging.getLogger(__name__).warning(
                 "Question selection %s needs the codalg package, the LLM "

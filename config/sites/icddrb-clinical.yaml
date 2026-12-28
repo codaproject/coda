@@ -1,6 +1,9 @@
 # icddr,b facility deaths, mostly children, worked up by clinicians in English,
 # with family interviews in Bangla or English where the MCCD needs them
 
+restricted_models:
+  - ai4bharat/indic-conformer-600m-multilingual
+
 app:
   tls: true
   ui_language: en

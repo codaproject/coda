@@ -254,3 +254,85 @@ def test_hinge_interview():
     labels_lgbm, _ = interview_lgbm.update("She had a high fever.", profile,
                                            {}, 3)
     assert len(labels_lgbm) == 3
+
+
+class CompactClient:
+    def __init__(self):
+        self.starts = []
+
+    def call(self, user_prompt, system_prompt=None):
+        self.starts.append(int(user_prompt.rsplit(" ", 1)[1]))
+        return "147 yes 1\n153 no 1\n181 no 2-3\n159 yes 99\nnonsense"
+
+
+def test_answer_client():
+    pytest.importorskip("codalg")
+    from coda.inference.champs_prompted.who_questions import WhoQuestions
+    client = CompactClient()
+    questions = WhoQuestions("voi", None, skip_logic=False,
+                             answer_client=client)
+    interview = questions.start()
+    profile = Profile.from_dict({"age": {"value": 14, "unit": "months"}})
+    text = "She had a high fever. Any diarrhea? No."
+    labels, stop = interview.update(text, profile, CAUSES, 3)
+    features = interview.interview.features.loc["case"]
+    assert features["Id10147"] == "yes"
+    assert features["Id10181"] == "no"
+    assert pd.isna(features["Id10153"])
+    assert pd.isna(features["Id10159"])
+    assert len(labels) == 3
+    interview.update(text, profile, CAUSES, 3)
+    interview.update(text + " She coughed.", profile, CAUSES, 3)
+    interview.update(text.replace("high", "low"), profile, CAUSES, 3)
+    assert client.starts == [1, 4, 1]
+
+
+def test_answer_model_skip_logic():
+    pytest.importorskip("codalg")
+    from coda.inference.champs_prompted.who_questions import WhoQuestions
+    client = CompactClient()
+    client.call = lambda *args, **kwargs: "185 yes 2"
+    interview = WhoQuestions("voi", None, answer_client=client).start()
+    profile = Profile.from_dict({"age": {"value": 14, "unit": "months"}})
+    features = interview.interview.features.loc["case"]
+    text = "She had diarrhea. Her stools were loose for weeks."
+    interview.update(text, profile, CAUSES, 3)
+    assert pd.isna(features["Id10185"])
+    client.call = lambda *args, **kwargs: "181 yes 1"
+    interview.update(text + " Yes.", profile, CAUSES, 3)
+    assert interview.interview.features.loc["case", "Id10181"] == "yes"
+    assert interview.interview.features.loc["case", "Id10185"] == "yes"
+
+
+def test_failed_answer_model():
+    pytest.importorskip("codalg")
+    from coda.inference.champs_prompted.who_questions import WhoQuestions
+    client = CompactClient()
+    interview = WhoQuestions("voi", FakeClient(), skip_logic=False,
+                             answer_client=client).start()
+    profile = Profile.from_dict({"age": {"value": 14, "unit": "months"}})
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("too long")
+    call, client.call = client.call, fail
+    labels, _ = interview.update("She had a high fever.", profile, CAUSES, 3)
+    assert len(labels) == 3
+    assert (interview.interview.features.loc["case"] == "yes").sum() > 3
+    client.call = call
+    interview.update("She had a high fever.", profile, CAUSES, 3)
+    assert client.starts == [1]
+
+
+def test_missing_answer_model(monkeypatch):
+    from coda.inference.champs_prompted import who_answers
+    client = types.SimpleNamespace(client=types.SimpleNamespace(
+        show=lambda model: None))
+    monkeypatch.setattr(who_answers, "create_llm_client",
+                        lambda **kwargs: client)
+    assert who_answers.create_answer_client("model") is client
+    assert client.num_ctx == who_answers.NUM_CTX
+
+    def missing(model):
+        raise ConnectionError("no Ollama")
+    client.client.show = missing
+    assert who_answers.create_answer_client("model") is None

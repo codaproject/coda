@@ -1,6 +1,9 @@
 # Wits VIDA family interviews at the facility, mostly children, by grief
 # counselors in English, isiZulu or Sesotho
 
+restricted_models:
+  - gyorilab/coda-who-answers
+
 app:
   tls: true
   show_cod_result: true

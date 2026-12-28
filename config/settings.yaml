@@ -25,6 +25,9 @@ site: ""
 # Use case of the site, chosen when CODA starts: clinical | interview.
 # Empty -> the site's only profile.
 usecase: ""
+# Hugging Face models the site downloads that need a token with access. The
+# Mac installer and updater ask for one if it is missing
+restricted_models: []
 
 app:
   host: 0.0.0.0
@@ -115,6 +118,10 @@ inference:
   # llm (the inference agent's) | lightgbm (a LightGBM model trained on CHAMPS,
   # given the answers so far)
   question_probabilities: llm
+  # voi | baq | hinge only: fine-tuned Ollama model used to code form
+  # answers from the transcript. Empty or not installed -> the inference LLM is
+  # prompted instead
+  question_answer_model: coda-who-answers:v5-1.7b-q8
   # lightgbm only: HIV/AIDS and malaria mortality where the deaths happen:
   # high | low | very_low, empty if unknown
   question_region:
