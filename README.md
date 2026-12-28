@@ -288,15 +288,21 @@ CODA_DIALOGUE__LANGUAGE=bn
 CODA_APP__UI_LANGUAGE=bn
 ```
 
-Twi with Meta's MMS (`facebook/mms-1b-all`), which Whisper does not cover. As a
-`whisper-livekit` model it streams, and the `mms` backend instead transcribes
-3-second chunks:
+Twi with the fine-tuned Whisper and NLLB models. For Xitsonga (`ts`), isiZulu
+(`zu`) or Sesotho (`st`), use `coda-tso-turbo`, `coda-zul-turbo` or
+`coda-sot-turbo`:
 
 ```bash
 CODA_DIALOGUE__TRANSCRIBER_BACKEND=whisper-livekit
-CODA_DIALOGUE__TRANSCRIBER_MODEL=facebook/mms-1b-all
+CODA_DIALOGUE__TRANSCRIBER_MODEL=coda-twi-turbo
 CODA_DIALOGUE__LANGUAGE=tw
+CODA_TRANSLATE__BACKEND=ctranslate2
+CODA_TRANSLATE__MODEL=nllb-1.3b-interviews
 ```
+
+Meta's MMS (`facebook/mms-1b-all`) covers languages that Whisper does not. As a
+`whisper-livekit` model it streams, and the `mms` backend instead transcribes
+3-second chunks.
 
 Transcripts stay in the spoken language and are translated to English before
 inference.
