@@ -157,6 +157,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--lr", type=float, default=2e-5)
     parser.add_argument("--batch", type=int, default=32)
+    # NLLB-3.3B runs out of memory on 80 GB with a split of 4
+    parser.add_argument("--split", type=int, default=1)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     random.seed(0)
@@ -177,16 +179,13 @@ if __name__ == "__main__":
                        input_columns="input_ids", num_proc=8)
     family = AutoModelForSeq2SeqLM if seq2seq else AutoModelForCausalLM
     model = family.from_pretrained(args.model, dtype=torch.float32)
-    # NLLB-3.3B with a batch of 32 needs a GPU with more than 100 GB
-    memory = torch.cuda.get_device_properties(0).total_memory
-    split = 1 if memory > 1e11 else 4
     trainer = Trainer(
         model=model,
         args=TrainingArguments(
             output_dir=args.output, num_train_epochs=args.epochs,
             max_steps=args.max_steps, learning_rate=args.lr,
-            per_device_train_batch_size=args.batch // split,
-            gradient_accumulation_steps=split, warmup_steps=200,
+            per_device_train_batch_size=args.batch // args.split,
+            gradient_accumulation_steps=args.split, warmup_steps=200,
             lr_scheduler_type="cosine", weight_decay=0.01, bf16=True,
             optim="adamw_torch_fused", logging_steps=50, save_steps=2000,
             save_total_limit=1, report_to=[],

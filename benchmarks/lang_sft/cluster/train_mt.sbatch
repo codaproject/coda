@@ -15,6 +15,7 @@ pip install -q flash-linear-attention sacrebleu rapidfuzz
 data=/scratch/b.gyori/lang
 cd /projects/gyorilab/ben/src/coda_lang
 name=$1; base=$2; shift 2
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 torchrun --standalone --nproc-per-node=$SLURM_GPUS_ON_NODE train_mt.py \
     --model $base --teachers $data/mt/*-plain.jsonl $data/mt/*-interview.jsonl \
     --hypotheses $data/mt/hypotheses-*.jsonl --gold $data/smol/*/*.jsonl \
