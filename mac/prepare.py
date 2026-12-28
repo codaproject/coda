@@ -97,16 +97,16 @@ def main():
     from coda.dialogue import create_transcriber
     from coda.dialogue import language_transcriber
     dialogue = settings.dialogue
-    transcribers = [(dialogue.transcriber_backend,
-                     dialogue.transcriber_model or None)]
-    transcribers += [language_transcriber(language)
-                     for language in dialogue.language_transcribers]
-    for backend, model in dict.fromkeys(transcribers):
-        create_transcriber(backend, model=model)
+    languages = {dialogue.language, *dialogue.language_transcribers}
+    if dialogue.language_transcribers:
+        # Uses the main model, whatever language CODA starts in
+        languages.add("en")
+    for language in languages:
+        backend, model = language_transcriber(language)
+        create_transcriber(backend, model=model, language=language)
     from coda.translate import create_translator, text_backend
     backend = text_backend(settings.translate.backend,
                            dialogue.transcriber_backend)
-    languages = {dialogue.language, *dialogue.language_transcribers}
     if languages != {"en"} and backend:
         print(f"Preparing the {profile} translation model...", flush=True)
         same = backend == settings.translate.backend
