@@ -64,6 +64,7 @@ def test_nllb_decoding_guards_against_loops(monkeypatch):
     monkeypatch.setattr(tr, "load", lambda: (Translator(), Tokenizer()))
     assert tr._translate("one two. three four five six", "tso_Latn") == "ok ok"
     assert calls["repetition_penalty"] > 1
+    assert calls["disable_unk"]
     # Cap set by the longest sentence, 4 tokens
     assert calls["max_decoding_length"] == int(MAX_LENGTH_RATIO * 4) + 10
 

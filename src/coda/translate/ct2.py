@@ -121,6 +121,8 @@ class CTranslate2Translator(Translator):
         results = translator.translate_batch(
             tokens, target_prefix=[[self.TARGET_LANGUAGE]] * len(tokens),
             repetition_penalty=REPETITION_PENALTY,
+            # Characters NLLB lacks, such as curly quotes, would show as <unk>
+            disable_unk=True,
             max_decoding_length=int(
                 MAX_LENGTH_RATIO * max(len(t) for t in tokens)) + 10)
         return " ".join(
