@@ -15,6 +15,7 @@ import numpy as np
 from scipy.io import wavfile
 
 from coda.config import settings
+from .util import has_speech, split_at_pauses
 
 logger = logging.getLogger(__name__)
 
@@ -196,6 +197,9 @@ class Transcriber:
     # Whether the language is fixed when the backend is built, so changing it
     # means building the backend again
     LANGUAGE_AT_BUILD = False
+    # Longest piece of a recording to transcribe at once, by default within
+    # the 30 seconds Whisper decodes in one window
+    MAX_PIECE_SEC = 28
 
     @classmethod
     def normalize_language(cls, code):
@@ -218,6 +222,28 @@ class Transcriber:
     async def stream(self, audio: AsyncIterator[bytes], *,
                      language: str = "en",
                      task: str = "transcribe") -> AsyncIterator[TranscriptEvent]:
+        raise NotImplementedError
+
+    def transcribe_recording(self, audio, language="en", progress=None):
+        """Return the texts of a recording, transcribed piece by piece.
+
+        Takes 16 kHz mono float32 samples. Calls `progress` with the fraction
+        done after each piece.
+        """
+        pieces = split_at_pauses(audio, self.MAX_PIECE_SEC)
+        texts = []
+        for i, piece in enumerate(pieces, 1):
+            if has_speech(piece):
+                texts.append(self.transcribe_piece(piece, language))
+            if progress:
+                progress(i / len(pieces))
+        return [text for text in texts if text]
+
+    def transcribe_piece(self, audio, language):
+        """Return the text of one piece of a recording.
+
+        Not implemented by backends that only transcribe live audio.
+        """
         raise NotImplementedError
 
 

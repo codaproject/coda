@@ -47,7 +47,6 @@ from coda.dialogue import (
     get_transcriber_languages,
     language_transcriber,
 )
-from coda.dialogue.batch import clear_fallback
 from coda.inference.streaming import (
     INFERENCE_MAX_WAIT_S,
     INFERENCE_MIN_WORDS,
@@ -1006,8 +1005,6 @@ async def _apply_settings(req: SettingsRequest):
                 detail=f"Could not load grounder: {e}") from e
         logger.info("Grounder reloaded: %s", current_grounder)
     if transcriber_changed:
-        # Imports may now use another model, so drop a cached fallback
-        clear_fallback()
         try:
             transcriber = await asyncio.to_thread(
                 create_transcriber, current_transcriber_backend,
@@ -1468,13 +1465,14 @@ def import_translator():
     return create_translator("madlad")
 
 
-async def translate_segments(segments, language, progress):
-    """Translate transcript segments to English in sentence batches, as live
+async def translate_transcript(text, language, progress):
+    """Translate a transcript to English in sentence batches, as live
     transcripts are, calling ``progress`` with the fraction done."""
     buffer = SentenceBuffer()
     batches = []
-    for segment in segments:
-        buffer.add(segment, None, None)
+    # Words are added one at a time, so batches end at sentence ends
+    for word in text.split():
+        buffer.add(word, None, None)
         if buffer.ready:
             batches.append(buffer.take()[0])
     if buffer.has_pending:
@@ -1520,8 +1518,7 @@ async def _import_audio(data: bytes, name: str):
         loop.call_soon_threadsafe(updates.put_nowait, fraction)
 
     task = asyncio.ensure_future(asyncio.to_thread(
-        transcribe_audio, data, transcriber, current_transcriber_model,
-        current_transcriber_backend, language, progress))
+        transcribe_audio, data, transcriber, language, progress))
     task.add_done_callback(lambda _: updates.put_nowait(None))
     try:
         shown = 0
@@ -1531,32 +1528,35 @@ async def _import_audio(data: bytes, name: str):
                 shown = percent
                 yield _ndjson({"progress": percent})
         try:
-            transcript = task.result()
+            segments = task.result()
         except UnreadableAudio:
             yield _ndjson({"error": "unreadable"})
+            return
+        except NotImplementedError:
+            yield _ndjson({"error": "unsupported"})
             return
         except Exception:
             logger.exception("Transcribing %s failed", name)
             yield _ndjson({"error": "failed"})
             return
-        if not transcript.text.strip():
+        if not segments:
             yield _ndjson({"error": "no_speech"})
             return
-        result = {"text": transcript.text, "original_text": None,
-                  "transcribed": True, "language": language,
-                  "model": transcript.model, "fallback": transcript.fallback}
+        text = " ".join(segments)
+        result = {"text": text, "original_text": None,
+                  "transcribed": True, "language": language}
         if language != "en":
             share = 1 - TRANSCRIBE_SHARE
             done = asyncio.Queue()
-            job = asyncio.ensure_future(translate_segments(
-                transcript.segments, language, done.put_nowait))
+            job = asyncio.ensure_future(translate_transcript(
+                text, language, done.put_nowait))
             job.add_done_callback(lambda _: done.put_nowait(None))
             while (fraction := await done.get()) is not None:
                 percent = int((TRANSCRIBE_SHARE + fraction * share) * 100)
                 if percent > shown:
                     shown = percent
                     yield _ndjson({"progress": percent})
-            result["original_text"] = transcript.text
+            result["original_text"] = text
             try:
                 result["text"] = job.result()
             except Exception:
@@ -1585,9 +1585,8 @@ async def translate_corrected_text(req: TranslateRequest):
     if req.language == "en":
         return {"text": req.text}
     try:
-        # Words are added one at a time, so batches end at sentence ends
-        text = await translate_segments(req.text.split(), req.language,
-                                        lambda fraction: None)
+        text = await translate_transcript(req.text, req.language,
+                                          lambda fraction: None)
     except Exception:
         logger.exception("Translating corrected text failed")
         raise HTTPException(status_code=503, detail="Translation failed")

@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 
 from coda.app import server
 from coda.app.documents import UnreadableAudio
-from coda.dialogue.batch import RecordingTranscript
 
 
 class FakeTranslator:
@@ -23,13 +22,11 @@ def fake_import(monkeypatch):
     translator = FakeTranslator()
     calls = {}
 
-    def transcribe_audio(data, transcriber, model, backend, language,
-                         progress):
+    def transcribe_audio(data, transcriber, language, progress):
         calls["language"] = language
         progress(0.5)
         progress(1.0)
-        return RecordingTranscript(["Ndzi", "khohlola.", "Ndza vabya."],
-                                   "anv-tso-turbo")
+        return ["Ndzi khohlola. Ndza", "vabya."]
 
     monkeypatch.setattr(server, "transcribe_audio", transcribe_audio)
     monkeypatch.setattr(server, "import_translator", lambda: translator)
@@ -54,8 +51,7 @@ def test_english_audio_is_transcribed_with_progress(fake_import, monkeypatch):
     assert lines[:-1] == [{"progress": 45}, {"progress": 90}]
     assert lines[-1] == {"text": "Ndzi khohlola. Ndza vabya.",
                          "original_text": None, "transcribed": True,
-                         "language": "en", "model": "anv-tso-turbo",
-                         "fallback": None}
+                         "language": "en"}
     assert fake_import[0].batches == []
     assert server.audio_importing is False
 
@@ -65,19 +61,11 @@ def test_other_languages_keep_both_texts(fake_import, monkeypatch):
     response, lines = post_audio()
     translator, calls = fake_import
     assert calls["language"] == "ts"
-    # Segments are translated in sentence batches, as live transcripts are
+    # Translated in sentence batches, as live transcripts are
     assert translator.batches == ["Ndzi khohlola.", "Ndza vabya."]
     assert lines[-3:-1] == [{"progress": 95}, {"progress": 100}]
     assert lines[-1]["original_text"] == "Ndzi khohlola. Ndza vabya."
     assert lines[-1]["text"] == "EN(Ndzi khohlola.) EN(Ndza vabya.)"
-
-
-def test_fallback_message_is_returned(fake_import, monkeypatch):
-    monkeypatch.setattr(server, "current_language", "en")
-    monkeypatch.setattr(
-        server, "transcribe_audio",
-        lambda *args: RecordingTranscript(["Hello."], "small", "fell back"))
-    assert post_audio()[1][-1]["fallback"] == "fell back"
 
 
 @pytest.mark.parametrize("error, transcript, code", [
@@ -85,7 +73,8 @@ def test_fallback_message_is_returned(fake_import, monkeypatch):
     (RuntimeError("model crashed"), None, "failed"),
     # Only a decoding failure is an unreadable file
     (ValueError("bad language"), None, "failed"),
-    (None, RecordingTranscript([], "small"), "no_speech"),
+    (NotImplementedError(), None, "unsupported"),
+    (None, [], "no_speech"),
 ])
 def test_failures_are_reported(fake_import, monkeypatch, error, transcript,
                                code):

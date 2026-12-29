@@ -67,6 +67,11 @@ class WhisperTranscriber(ChunkedTranscriber):
             self._sync_transcribe, file_path, language, task, fp16, verbose
         )
 
+    def transcribe_piece(self, audio, language):
+        result = self._sync_transcribe(audio, language, "transcribe",
+                                       self.fp16, False)
+        return self._filter_segments(result, language)
+
     def _sync_transcribe(self, file_path: str, language: str,
                         task: str, fp16: bool, verbose: bool):
         """Synchronous transcription method."""

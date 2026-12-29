@@ -80,14 +80,10 @@ def is_audio(filename):
     return filename.lower().endswith(AUDIO_SUFFIXES)
 
 
-def transcribe_audio(data, transcriber, model_name, backend, language,
-                     progress=None):
-    """Return the RecordingTranscript of an audio file, see
-    coda.dialogue.batch."""
-    from coda.dialogue.batch import transcribe_recording
-
-    return transcribe_recording(transcriber, model_name, backend,
-                                decode_audio(data), language, progress)
+def transcribe_audio(data, transcriber, language, progress=None):
+    """Return the texts the transcriber gives for an audio file."""
+    return transcriber.transcribe_recording(decode_audio(data), language,
+                                            progress)
 
 
 def document_text(data, filename):
