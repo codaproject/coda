@@ -1,5 +1,5 @@
 # Wits VIDA facility deaths, mostly children, worked up by clinicians in
-# English, with suggested questions
+# English, with suggested questions and recordings in isiZulu or Sesotho
 
 app:
   tls: true
@@ -14,11 +14,20 @@ inference:
     cohort: child
     coding: icd11
 
+translate:
+  backend: ctranslate2
+  model: coda-nllb-1.3b
+
 dialogue:
   language: en
   transcriber_model: large-v3-turbo
   whisper_livekit:
     backend: mlx-whisper
+  language_transcribers:
+    zu:
+      model: coda-zul-turbo
+    st:
+      model: coda-sot-turbo
 
 storage:
   enabled: true

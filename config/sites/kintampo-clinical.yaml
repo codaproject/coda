@@ -1,5 +1,6 @@
 # Kintampo facility deaths, mostly adults, worked up by clinicians and nurses
-# in English, with suggested questions for family interviews
+# in English, with suggested questions for family interviews and recordings in
+# Twi
 
 app:
   tls: true
@@ -14,11 +15,18 @@ inference:
     cohort: adult
     coding: icd11
 
+translate:
+  backend: ctranslate2
+  model: coda-nllb-1.3b
+
 dialogue:
   language: en
   transcriber_model: large-v3-turbo
   whisper_livekit:
     backend: mlx-whisper
+  language_transcribers:
+    tw:
+      model: coda-twi-turbo
 
 storage:
   enabled: true
