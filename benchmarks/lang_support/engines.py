@@ -15,6 +15,8 @@ MIN_SAMPLES = SAMPLE_RATE // 10
 MMS_WINDOW_SEC = 30
 # The Omnilingual pipeline rejects anything longer than 40 seconds
 OMNI_CHUNK_SEC = 35
+# Language prefix length in the DONDO model card example
+DONDO_PREFIX_FRAMES = 1
 
 
 def load_audio(path, sr=SAMPLE_RATE):
@@ -25,7 +27,7 @@ def load_audio(path, sr=SAMPLE_RATE):
     return np.frombuffer(out, dtype=np.float32).copy()
 
 
-def make_hf_whisper(repo, device, processor_repo=None):
+def make_hf_whisper(repo, device, processor_repo=None, processor_kwargs=None):
     """Build a run(path) -> str closure over a Whisper checkpoint on the Hub.
 
     Takes no language, since a fine-tune for a language outside Whisper's own
@@ -35,7 +37,8 @@ def make_hf_whisper(repo, device, processor_repo=None):
     import torch
     from transformers import AutoProcessor, AutoModelForSpeechSeq2Seq
 
-    processor = AutoProcessor.from_pretrained(processor_repo or repo)
+    processor = AutoProcessor.from_pretrained(processor_repo or repo,
+                                              **(processor_kwargs or {}))
     model = AutoModelForSpeechSeq2Seq.from_pretrained(
         repo, dtype=torch.float32).to(device).eval()
     model.generation_config.forced_decoder_ids = None
@@ -160,34 +163,131 @@ def make_mms(repo, language, device):
             with torch.no_grad():
                 logits = model(inputs.input_values.to(device)).logits
             predicted = torch.argmax(logits, dim=-1)
-            texts.append(processor.batch_decode(predicted)[0])
+            text = processor.batch_decode(predicted)[0]
+            texts.append(text.replace(processor.tokenizer.unk_token, ""))
         return " ".join(texts)
 
     return transcribe
 
 
-def make_hf_ctc(repo, device):
-    """Build a run(path) -> str closure over a CTC checkpoint on the Hub."""
+def make_hf_ctc(repo, device, processor_kwargs=None, language_prefix=None,
+                window_sec=MMS_WINDOW_SEC):
+    """Build a run(path) -> str closure over a CTC checkpoint on the Hub.
+
+    A DONDO multilingual checkpoint selects its language from one-hot frames
+    prepended to the features, so pass the language's index as language_prefix.
+    """
     import torch
     from transformers import AutoModelForCTC, AutoProcessor
 
-    processor = AutoProcessor.from_pretrained(repo)
+    processor = AutoProcessor.from_pretrained(repo, **(processor_kwargs or {}))
     model = AutoModelForCTC.from_pretrained(repo).to(device).eval()
 
     def transcribe(path):
-        audio = load_audio(path)
-        window = MMS_WINDOW_SEC * SAMPLE_RATE
         texts = []
-        for start in range(0, len(audio), window):
-            chunk = audio[start:start + window]
-            if len(chunk) < MIN_SAMPLES:
-                continue
+        for chunk in windows(load_audio(path), window_sec):
             inputs = processor(chunk, sampling_rate=SAMPLE_RATE,
                                return_tensors="pt").to(device)
+            if language_prefix is not None:
+                features = inputs["input_features"]
+                prefix = torch.zeros(1, DONDO_PREFIX_FRAMES,
+                                     features.shape[-1], device=device)
+                prefix[..., language_prefix] = 1.0
+                inputs = {"input_features": torch.cat([prefix, features], 1)}
             with torch.no_grad():
                 logits = model(**inputs).logits
             predicted = torch.argmax(logits, dim=-1)
-            texts.append(processor.batch_decode(predicted)[0])
+            text = processor.batch_decode(predicted)[0]
+            texts.append(text.replace(processor.tokenizer.unk_token, ""))
+        return " ".join(texts)
+
+    return transcribe
+
+
+def windows(audio, seconds):
+    """Yield consecutive windows of audio, skipping a too short tail."""
+    size = seconds * SAMPLE_RATE
+    for start in range(0, len(audio), size):
+        chunk = audio[start:start + size]
+        if len(chunk) >= MIN_SAMPLES:
+            yield chunk
+
+
+def make_kasa42(repo, window_sec=MMS_WINDOW_SEC):
+    """Build a run(path) -> str closure over the KASA-42 ONNX export on CPU."""
+    import json
+    import onnxruntime
+    from huggingface_hub import hf_hub_download
+    from transformers import SeamlessM4TFeatureExtractor
+
+    extractor = SeamlessM4TFeatureExtractor.from_pretrained(
+        repo, subfolder="export")
+    session = onnxruntime.InferenceSession(
+        hf_hub_download(repo, "export/kasa42_asr.int8.onnx"))
+    with open(hf_hub_download(repo, "export/vocab.json")) as handle:
+        vocab = json.load(handle)
+    chars = {index: char for char, index in vocab["vocab"].items()
+             if len(char) == 1}
+    chars[vocab["space_id"]] = " "
+
+    def transcribe(path):
+        texts = []
+        for chunk in windows(load_audio(path), window_sec):
+            inputs = extractor(chunk, sampling_rate=SAMPLE_RATE,
+                               return_tensors="np")
+            logits, _, lengths = session.run(None, {
+                "input_features": inputs["input_features"],
+                "attention_mask": inputs["attention_mask"].astype(np.int64)})
+            ids = logits[0, :lengths[0]].argmax(-1)
+            # Greedy CTC: collapse repeats, then drop blanks
+            kept = [index for n, index in enumerate(ids)
+                    if (n == 0 or index != ids[n - 1])
+                    and index != vocab["blank_id"]]
+            texts.append("".join(chars.get(index, "") for index in kept))
+        return " ".join(texts)
+
+    return transcribe
+
+
+def make_qwen_asr(repo, device, window_sec=None):
+    """Build a run(path) -> str closure over a Qwen3-ASR checkpoint.
+
+    Needs the qwen-asr package, which pins its own transformers version. Set
+    window_sec for a checkpoint that stops after one sentence of a long clip.
+    """
+    import torch
+    from qwen_asr import Qwen3ASRModel
+
+    model = Qwen3ASRModel.from_pretrained(repo, dtype=torch.float32,
+                                          device_map=device)
+
+    def transcribe(path):
+        audio = load_audio(path)
+        chunks = list(windows(audio, window_sec)) if window_sec else [audio]
+        results = model.transcribe(
+            audio=[(chunk, SAMPLE_RATE) for chunk in chunks])
+        return " ".join(result.text for result in results)
+
+    return transcribe
+
+
+def make_seamless(repo, device):
+    """Build a run(path) -> str closure over a SeamlessM4T v2 speech model."""
+    import torch
+    from transformers import AutoProcessor, SeamlessM4Tv2ForSpeechToText
+
+    processor = AutoProcessor.from_pretrained(repo)
+    model = SeamlessM4Tv2ForSpeechToText.from_pretrained(repo) \
+        .to(device).eval()
+
+    def transcribe(path):
+        texts = []
+        for chunk in windows(load_audio(path), WHISPER_WINDOW_SEC):
+            inputs = processor(audio=chunk, sampling_rate=SAMPLE_RATE,
+                               return_tensors="pt").to(device)
+            with torch.no_grad():
+                ids = model.generate(**inputs, max_new_tokens=440)
+            texts.append(processor.decode(ids[0], skip_special_tokens=True))
         return " ".join(texts)
 
     return transcribe

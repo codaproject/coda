@@ -13,6 +13,9 @@ from typing import AsyncIterator
 from . import StreamingTranscriber, TranscriptEvent
 from .finetuned_whisper import FINETUNED_LANGUAGES, FINETUNED_MODELS, \
     decode_options, get_model_path
+from .mlx_whisper import decode_in_one_pass, keep_best_decode, \
+    limit_retries
+from .mms import LANGUAGES as MMS_LANGUAGES, MODELS as MMS_MODELS
 from .util import get_whisper_languages
 
 # Model size used when none is supplied (matches the other backends).
@@ -183,6 +186,21 @@ def _collapse_loops(asr):
     asr.ts_words = wrapper
 
 
+def _mms_engine(engine_class, model, language):
+    """Return a LocalAgreement engine that recognizes speech with MMS.
+
+    WhisperLiveKit has no MMS backend, so the engine is built without a
+    speech model and given an MMS one in its place.
+    """
+    from .mms import MMSModel, MMSStreamingASR
+
+    engine = engine_class(transcription=False, backend_policy="localagreement",
+                          pcm_input=True)
+    engine.asr = MMSStreamingASR(MMSModel(model, language))
+    engine.args.transcription = True
+    return engine
+
+
 DTW_LOCK = threading.Lock()
 
 
@@ -217,9 +235,10 @@ class WhisperLiveKitTranscriber(StreamingTranscriber):
     """
     MODELS = ("tiny", "base", "small", "medium",
               "large", "large-v2", "large-v3", "large-v3-turbo",
-              *FINETUNED_MODELS)
+              *FINETUNED_MODELS, *MMS_MODELS)
     DEFAULT_MODEL = DEFAULT_MODEL_SIZE
-    LANGUAGES = {**get_whisper_languages(), **FINETUNED_LANGUAGES}
+    LANGUAGES = {**MMS_LANGUAGES, **get_whisper_languages(),
+                 **FINETUNED_LANGUAGES}
     LANGUAGE_AT_BUILD = True
 
     @classmethod
@@ -229,6 +248,12 @@ class WhisperLiveKitTranscriber(StreamingTranscriber):
     def __init__(self, model_size: str = DEFAULT_MODEL_SIZE, language=None):
         from whisperlivekit import TranscriptionEngine
         from coda.config import settings
+        if model_size in MMS_MODELS:
+            TranscriptionEngine.reset()
+            self._engine = _mms_engine(
+                TranscriptionEngine, model_size,
+                language or settings.dialogue.language)
+            return
         wlk = settings.dialogue.whisper_livekit
         # The language is fixed when the engine is built, so this backend
         # ignores the per-stream language argument
@@ -249,22 +274,33 @@ class WhisperLiveKitTranscriber(StreamingTranscriber):
             backend=wlk.backend,
             backend_policy=wlk.policy,
             pcm_input=True,
+            # The pause detector mutes parts of noisy speech, but
+            # SimulStreaming only finishes a sentence at the pauses it finds
+            vac=(model_size not in FINETUNED_MODELS
+                 or wlk.policy != "localagreement"),
         )
         if not condition and wlk.policy == "localagreement":
             _disable_text_conditioning(self._engine.asr)
         if wlk.policy == "localagreement":
             _omit_empty_prompt(self._engine.asr)
             _collapse_loops(self._engine.asr)
+            if wlk.backend == "mlx-whisper":
+                limit_retries(self._engine.asr)
+                decode_in_one_pass(self._engine.asr)
+                keep_best_decode()
         _serialize_dtw()
 
     async def stream(self, audio: AsyncIterator[bytes], *,
                      language: str = "en",
                      task: str = "transcribe") -> AsyncIterator[TranscriptEvent]:
         from whisperlivekit import AudioProcessor
+        from .local_agreement import ContextASRProcessor, OnlineASRProcessor
         processor = AudioProcessor(transcription_engine=self._engine)
         # Keep every committed word, so each line only grows under the same
         # start. Dropping old words would re-key a long line and resend it.
         processor.tokens_alignment._retention_seconds = math.inf
+        if isinstance(processor.transcription, OnlineASRProcessor):
+            processor.transcription = ContextASRProcessor(self._engine.asr)
         results = await processor.create_tasks()
         forwarder = asyncio.create_task(self._forward(processor, audio))
         state = {"emitted": {}, "preview": ""}

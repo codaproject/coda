@@ -6,13 +6,13 @@ import time
 from pathlib import Path
 
 from dataset_io import clip_duration, load_samples
-from metrics import cer, wer_details
+from metrics import cer, spacing_wer, wer_details
 from reporting import hardware
 
 # Dataset tag to the module holding its normalization and ASR language code
 LANGUAGES = {"bn": "languages.bn", "pt_br": "languages.pt_br",
              "ts": "languages.ts", "zu": "languages.zu", "st": "languages.st",
-             "syl": "languages.syl"}
+             "syl": "languages.syl", "tw": "languages.tw"}
 
 # Engines backed by a rate-limited remote API reject requests intermittently.
 # Retry here rather than inside an engine so each attempt is timed separately.
@@ -67,7 +67,9 @@ def score(adapter, case_id, reference, hypothesis, strip_accents):
     w, s, d, i, n, accuracy = wer_details(reference, hypothesis, normalize,
                                           lead_in)
     c = cer(reference, hypothesis, normalize, lead_in)
-    return {"wer": round(w, 3), "cer": round(c, 3), "S": s, "D": d, "I": i,
+    sw = spacing_wer(reference, hypothesis, normalize, lead_in)
+    return {"wer": round(w, 3), "cer": round(c, 3),
+            "swer": round(sw, 3), "S": s, "D": d, "I": i,
             "N": n, "accuracy": round(accuracy, 3),
             "excluded": case_id in getattr(adapter, "MISMATCHED", ())}
 
@@ -78,13 +80,15 @@ def label(sample):
 
 
 def means(clips):
-    """Return mean WER, mean CER, and the number of scored clips not excluded."""
+    """Return mean WER, CER and SWER, and the number of clips scored."""
     scored = [clip for clip in clips
               if "wer" in clip and not clip.get("excluded")]
     if not scored:
-        return float("nan"), float("nan"), 0
+        return float("nan"), float("nan"), float("nan"), 0
     return (sum(clip["wer"] for clip in scored) / len(scored),
-            sum(clip["cer"] for clip in scored) / len(scored), len(scored))
+            sum(clip["cer"] for clip in scored) / len(scored),
+            sum(clip["swer"] for clip in scored) / len(scored),
+            len(scored))
 
 
 def run(language, registry, engines=None, *, strip_accents=False, **options):
@@ -147,7 +151,8 @@ def run(language, registry, engines=None, *, strip_accents=False, **options):
             clip["hyp_norm"] = normalize(hypothesis)
             clips.append(clip)
 
-            prefix = f"WER={clip['wer']:.3f} CER={clip['cer']:.3f}" \
+            prefix = f"WER={clip['wer']:.3f} CER={clip['cer']:.3f} " \
+                f"SWER={clip['swer']:.3f}" \
                 if "wer" in clip else "unscored"
             suffix = f"  {elapsed:5.1f}s  RTF={rtf:.2f}" if rtf else ""
             if clip.get("excluded"):
@@ -172,15 +177,16 @@ def run(language, registry, engines=None, *, strip_accents=False, **options):
 
 
 def summary(clips):
-    """Describe mean WER and CER, and per recording set when there are several."""
-    mean_wer, mean_cer, scored = means(clips)
+    """Describe mean WER, CER and SWER, and WER and CER per recording set."""
+    mean_wer, mean_cer, mean_swer, scored = means(clips)
     if not scored:
         return f"unscored, no references (n={len(clips)})"
-    text = f"MEAN WER={mean_wer:.3f}  MEAN CER={mean_cer:.3f}  (n={scored})"
+    text = f"MEAN WER={mean_wer:.3f}  MEAN CER={mean_cer:.3f}  " \
+        f"MEAN SWER={mean_swer:.3f}  (n={scored})"
     sets = sorted({clip["recording_set"] for clip in clips
                    if clip.get("recording_set")})
     for set_name in sets if len(sets) > 1 else ():
-        set_wer, set_cer, set_n = means(
+        set_wer, set_cer, _, set_n = means(
             [clip for clip in clips if clip.get("recording_set") == set_name])
         text += f"\n    {set_name:<6} WER={set_wer:.3f}  CER={set_cer:.3f}  " \
             f"(n={set_n})"
@@ -240,7 +246,7 @@ def main_for(language, build_engines):
 
 RUNNERS = {"bn": "bn_asr_bench", "pt_br": "pt_br_asr_bench",
            "ts": "ts_asr_bench", "zu": "za_asr_bench", "st": "za_asr_bench",
-           "syl": "bn_asr_bench"}
+           "syl": "bn_asr_bench", "tw": "tw_asr_bench"}
 
 
 def main():

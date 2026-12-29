@@ -1,4 +1,5 @@
-# Kintampo community deaths, mostly adults, interviews by field workers in English
+# Kintampo community deaths, mostly adults, interviews by field workers in Twi
+# or English
 
 app:
   tls: true
@@ -12,11 +13,18 @@ inference:
     cohort: adult
     coding: icd11
 
+translate:
+  backend: ctranslate2
+  model: coda-nllb-1.3b
+
 dialogue:
-  language: en
+  language: tw
   transcriber_model: large-v3-turbo
   whisper_livekit:
     backend: mlx-whisper
+  language_transcribers:
+    tw:
+      model: coda-twi-turbo
 
 storage:
   enabled: true

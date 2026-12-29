@@ -15,11 +15,11 @@ inference:
 
 translate:
   backend: ctranslate2
-  model: nllb-1.3b
+  model: coda-nllb-1.3b
 
 dialogue:
   language: ts
-  transcriber_model: anv-tso-turbo
+  transcriber_model: coda-tso-turbo
   whisper_livekit:
     backend: mlx-whisper
 

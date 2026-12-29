@@ -30,6 +30,7 @@ def load_results(results_dir):
             continue
         rtfs = [clip["rtf"] for clip in clips if clip.get("rtf") is not None]
         cers = [clip["cer"] for clip in clips if clip.get("cer") is not None]
+        swers = [clip["swer"] for clip in clips if "swer" in clip]
         # Mean WER per recording set, for datasets with more than one
         sets = sorted({clip["recording_set"] for clip in clips
                        if clip.get("recording_set")})
@@ -41,6 +42,7 @@ def load_results(results_dir):
         results[engine] = {
             "mean_wer": sum(clip["wer"] for clip in clips) / len(clips),
             "mean_cer": sum(cers) / len(cers) if cers else None,
+            "mean_swer": sum(swers) / len(swers) if swers else None,
             "mean_rtf": sum(rtfs) / len(rtfs) if rtfs else None,
             "n": len(clips),
             "set_wers": set_wers,
@@ -52,16 +54,20 @@ def print_summary(results):
     sets = sorted({set_name for row in results.values()
                    for set_name in row["set_wers"]})
     set_header = "".join(f" {'WER ' + set_name:>10s}" for set_name in sets)
-    print(f"\n{'engine':30s} {'mean WER':>10s} {'mean CER':>10s} {'mean RTF':>10s} {'n':>4s}"
+    print(f"\n{'engine':30s} {'mean WER':>10s} {'mean CER':>10s} "
+          f"{'mean SWER':>10s} {'mean RTF':>10s} {'n':>4s}"
           f"{set_header}")
     for engine in sorted(results, key=lambda name: results[name]["mean_wer"]):
         row = results[engine]
         cer = f"{row['mean_cer']:.3f}" if row["mean_cer"] is not None else "n/a"
         rtf = f"{row['mean_rtf']:.2f}" if row["mean_rtf"] is not None else "n/a"
+        swer = f"{row['mean_swer']:.3f}" \
+            if row["mean_swer"] is not None else "n/a"
         set_cells = "".join(
             f" {row['set_wers'][set_name]:10.3f}" if set_name in row["set_wers"]
             else f" {'n/a':>10s}" for set_name in sets)
-        print(f"{engine:30s} {row['mean_wer']:10.3f} {cer:>10s} {rtf:>10s} {row['n']:4d}"
+        print(f"{engine:30s} {row['mean_wer']:10.3f} {cer:>10s} {swer:>10s} "
+              f"{rtf:>10s} {row['n']:4d}"
               f"{set_cells}")
 
 

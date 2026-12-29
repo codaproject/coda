@@ -13,6 +13,11 @@ logger = logging.getLogger(__name__)
 # translating and rejoined afterwards.
 SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
 
+# NLLB loops on noisy, unpunctuated transcripts (e.g. Xitsonga). The penalty
+# prevents loops; the length cap cuts short any that get through.
+REPETITION_PENALTY = 1.2
+MAX_LENGTH_RATIO = 1.5
+
 
 @lru_cache(maxsize=1)
 def _load(repo, device, compute_type):
@@ -39,11 +44,13 @@ class CTranslate2Translator(Translator):
     """
 
     # Selectable models, surfaced in the settings UI
-    MODELS = ("nllb-600m", "nllb-1.3b")
+    MODELS = ("nllb-600m", "nllb-1.3b", "coda-nllb-1.3b")
     DEFAULT_MODEL = "nllb-600m"
     REPOS = {
         "nllb-600m": "entai2965/nllb-200-distilled-600M-ctranslate2",
         "nllb-1.3b": "entai2965/nllb-200-distilled-1.3B-ctranslate2",
+        # Fine-tuned on Xitsonga, Zulu, Sesotho and Twi interviews
+        "coda-nllb-1.3b": "gyorilab/coda-nllb-1.3b-ct2",
     }
     TARGET_LANGUAGE = "eng_Latn"
     # Whisper-style code to the FLORES-200 code NLLB expects. Where NLLB
@@ -76,8 +83,8 @@ class CTranslate2Translator(Translator):
         "tr": "tur_Latn", "tt": "tat_Cyrl", "uk": "ukr_Cyrl", "ur": "urd_Arab",
         "uz": "uzn_Latn", "vi": "vie_Latn", "yi": "ydd_Hebr", "yo": "yor_Latn",
         "yue": "yue_Hant", "zh": "zho_Hans",
-        "ts": "tso_Latn", "zu": "zul_Latn", "st": "sot_Latn", "or": "ory_Orya",
-        "mai": "mai_Deva", "mni": "mni_Beng", "ks": "kas_Arab",
+        "ts": "tso_Latn", "zu": "zul_Latn", "st": "sot_Latn", "tw": "twi_Latn",
+        "or": "ory_Orya", "mai": "mai_Deva", "mni": "mni_Beng", "ks": "kas_Arab",
     }
 
     @classmethod
@@ -112,7 +119,12 @@ class CTranslate2Translator(Translator):
         tokens = [tokenizer.convert_ids_to_tokens(tokenizer.encode(s))
                   for s in sentences]
         results = translator.translate_batch(
-            tokens, target_prefix=[[self.TARGET_LANGUAGE]] * len(tokens))
+            tokens, target_prefix=[[self.TARGET_LANGUAGE]] * len(tokens),
+            repetition_penalty=REPETITION_PENALTY,
+            # Characters NLLB lacks, such as curly quotes, would show as <unk>
+            disable_unk=True,
+            max_decoding_length=int(
+                MAX_LENGTH_RATIO * max(len(t) for t in tokens)) + 10)
         return " ".join(
             tokenizer.decode(tokenizer.convert_tokens_to_ids(r.hypotheses[0][1:]))
             for r in results)

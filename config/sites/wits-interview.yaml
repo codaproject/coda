@@ -23,7 +23,7 @@ inference:
 
 translate:
   backend: ctranslate2
-  model: nllb-1.3b
+  model: coda-nllb-1.3b
 
 dialogue:
   language: en
@@ -32,9 +32,9 @@ dialogue:
     backend: mlx-whisper
   language_transcribers:
     zu:
-      model: anv-zul-turbo
+      model: coda-zul-turbo
     st:
-      model: anv-sot-turbo
+      model: coda-sot-turbo
 
 storage:
   enabled: true
