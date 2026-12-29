@@ -459,6 +459,8 @@ class ClinicalNote(BaseModel):
     transcribed: bool = False
     # Language spoken, for a transcribed note
     language: str | None = None
+    # Whether ``text`` is still in that language
+    translation_failed: bool = False
 
 
 class ClinicalNotesRequest(BaseModel):
@@ -1483,6 +1485,9 @@ async def translate_transcript(text, language, progress):
         english.append(await translator.translate(
             batch, language, language_name=get_language_name(language)))
         progress(i / len(batches))
+    # Translators return the text they were given when they fail
+    if english == batches:
+        raise RuntimeError("The transcript came back untranslated")
     return " ".join(t.strip() for t in english if t and t.strip())
 
 
@@ -1565,8 +1570,8 @@ async def _import_audio(data: bytes, name: str):
                 result["translation_failed"] = True
         yield _ndjson(result)
     finally:
-        # The transcription thread can't be stopped, so the model stays busy
-        # until it ends, even if the client went away
+        # The model stays busy until the transcription thread ends, even if
+        # the client went away
         if task.done():
             _end_audio_import()
         else:

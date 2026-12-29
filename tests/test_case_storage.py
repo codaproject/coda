@@ -944,6 +944,16 @@ def test_transcribed_note_keeps_its_original_only_when_stored(
                                 "language": "ts"}]
 
 
+def test_untranslated_note_is_stored_as_such(storage_dir):
+    note = {**TRANSCRIBED, "translation_failed": True}
+    recorder = CaseRecorder("cccc0003", 0, {})
+    write_note_inference(
+        recorder, [server.ClinicalNote(**note).model_dump()])
+    recorder.close()
+    [record] = read_jsonl(recorder.case_dir / "inference.jsonl")
+    assert record["notes"] == [note]
+
+
 async def test_inference_reads_only_the_english_of_notes(
         storage_dir, offline_server, monkeypatch):
     sent = []

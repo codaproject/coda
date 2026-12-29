@@ -10155,8 +10155,10 @@
         if (notesAllowed()) noteInput.click();
       });
       noteInput.addEventListener("change", async () => {
-        await addNoteFiles(noteInput.files);
+        const files = [...noteInput.files];
+        // Lets the same file be picked again while these are read
         noteInput.value = "";
+        await addNoteFiles(files);
       });
       noteRunBtn.addEventListener("click", runClinicalNotes);
       // Idle documents panel
@@ -10182,15 +10184,11 @@
       const noteRetranslateRow = document.getElementById("noteRetranslateRow");
       const noteRetranslateBtn = document.getElementById("noteRetranslateBtn");
       const noteEditorLabels = noteEditor.querySelectorAll(".note-editor-label");
-      // Index of the read note whose text is being corrected, if any
+      // The read note whose text is being corrected, if any
       let editingNote = null;
-      // Whether the note being corrected was translated again
-      let retranslated = false;
 
-      function openNoteEditor(index = null) {
-        editingNote = index;
-        retranslated = false;
-        const note = index === null ? null : noteFiles[index];
+      function openNoteEditor(note = null) {
+        editingNote = note;
         const hasOriginal = note?.original_text != null;
         noteText.value = note ? note.text : "";
         noteOriginal.value = hasOriginal ? note.original_text : "";
@@ -10198,7 +10196,7 @@
         noteEditorLabels.forEach((label) => (label.hidden = !hasOriginal));
         noteRetranslateRow.hidden = !(hasOriginal && note.language);
         noteSaveLabel.dataset.i18n =
-          index === null ? "note.save" : "note.saveEdit";
+          note === null ? "note.save" : "note.saveEdit";
         noteSaveLabel.textContent = t(noteSaveLabel.dataset.i18n);
         noteEditor.hidden = false;
         const box = hasOriginal ? noteOriginal : noteText;
@@ -10227,12 +10225,12 @@
         const text = noteText.value.trim();
         if (!text || !notesAllowed()) return;
         if (editingNote !== null) {
-          const note = noteFiles[editingNote];
+          const note = editingNote;
+          if (text !== note.text) delete note.translation_failed;
           note.text = text;
           if (note.original_text != null) {
             note.original_text = noteOriginal.value.trim();
           }
-          if (retranslated) delete note.translation_failed;
           renderNoteCards();
           closeNoteEditor();
           return;
@@ -10250,8 +10248,7 @@
       // Replace the English text with a translation of the corrected
       // transcript, kept once saved
       noteRetranslateBtn.addEventListener("click", async () => {
-        const index = editingNote;
-        const note = noteFiles[index];
+        const note = editingNote;
         const original = noteOriginal.value.trim();
         if (!note || !original) return;
         noteRetranslateBtn.disabled = true;
@@ -10264,9 +10261,8 @@
           const data = await resp.json();
           if (!resp.ok) throw new Error(data.detail);
           // Unless another note was opened meanwhile
-          if (editingNote === index) {
+          if (editingNote === note) {
             noteText.value = data.text;
-            retranslated = true;
             showStatus(t("note.retranslated"), "success");
           }
         } catch (e) {
@@ -10285,7 +10281,7 @@
           noteFiles.splice(Number(btn.dataset.index), 1);
           closeNoteEditor();
         } else if (card) {
-          openNoteEditor(Number(card.dataset.index));
+          openNoteEditor(noteFiles[card.dataset.index]);
           return;
         } else {
           return;
@@ -10334,6 +10330,7 @@
 
       // A note with the same name replaces the earlier one
       function addNote(note) {
+        if (editingNote?.filename === note.filename) closeNoteEditor();
         noteFiles = noteFiles.filter((n) => n.filename !== note.filename);
         noteFiles.push(note);
       }
@@ -10472,7 +10469,7 @@
           `<i class="bi bi-trash"></i></button>`;
         const read = noteFiles.map(
           (n, i) =>
-            `<span class="note-card${i === editingNote ? " editing" : ""}" ` +
+            `<span class="note-card${n === editingNote ? " editing" : ""}" ` +
             `data-index="${i}" title="${escapeHtml(noteTitle(n))}">` +
             `<i class="bi ${n.transcribed ? "bi-mic" : "bi-file-earmark-text"}">` +
             `</i>${escapeHtml(n.filename)}` +

@@ -67,6 +67,8 @@ def _stored_note(note: dict, keep_text) -> dict:
         stored["transcribed"] = True
         if note.get("language"):
             stored["language"] = note["language"]
+        if note.get("translation_failed"):
+            stored["translation_failed"] = True
     if keep_text:
         stored["text"] = note["text"]
         if note.get("original_text"):

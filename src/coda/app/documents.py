@@ -7,13 +7,12 @@ import pypdfium2
 from pypdf import PdfReader
 
 from coda.config import settings
+from coda.dialogue.util import SAMPLE_RATE
 
 # File name endings of images read with OCR
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
-# File name endings of audio recordings, transcribed in one pass
+# File name endings of audio recordings
 AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".ogg")
-# Sample rate Whisper models expect
-SAMPLE_RATE = 16000
 # Scale of scanned PDF pages rendered for OCR, relative to 72 dpi
 RENDER_SCALE = 2
 OCR_PROMPT = "Text Recognition:"

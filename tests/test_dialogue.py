@@ -207,6 +207,19 @@ def test_whisper_livekit_transcribes_a_recording_as_it_does_live():
     assert transcriber.transcribe_piece(_speech(1), "ts") == "Ndzi khohlola."
 
 
+def test_faster_whisper_transcribes_a_recording_with_the_fine_tune_options():
+    calls = []
+    segment = SimpleNamespace(text=" Ndzi khohlola.", no_speech_prob=0,
+                              start=0, end=1)
+    transcriber = _faster_whisper_without_model()
+    transcriber.model_size, transcriber.vad_filter = "coda-tso-turbo", True
+    transcriber.model = SimpleNamespace(transcribe=lambda audio, **kwargs: (
+        calls.append(kwargs) or [segment], None))
+    assert transcriber.transcribe_piece(_speech(1), "ts") == "Ndzi khohlola."
+    assert calls[0]["language"] == "sw"
+    assert calls[0]["condition_on_previous_text"] is False
+
+
 def test_live_only_backends_do_not_transcribe_recordings(monkeypatch):
     monkeypatch.setattr("coda.dialogue.has_speech", lambda piece: True)
     with pytest.raises(NotImplementedError):

@@ -124,6 +124,20 @@ def test_failed_translation_keeps_the_transcript(fake_import, monkeypatch):
         "Ndzi khohlola. Ndza vabya."
 
 
+def test_untranslated_text_is_a_failed_translation(fake_import, monkeypatch):
+    # Translators return their input when they fail
+    class Unchanged:
+        async def translate(self, text, *args, **kwargs):
+            return text
+
+    monkeypatch.setattr(server, "current_language", "ts")
+    monkeypatch.setattr(server, "import_translator", lambda: Unchanged())
+    assert post_audio()[1][-1]["translation_failed"] is True
+    response = TestClient(server.app).post(
+        "/translate-text", json={"text": "Ndzi khohlola.", "language": "ts"})
+    assert response.status_code == 503
+
+
 def test_corrected_transcript_is_retranslated_in_sentences(fake_import):
     response = TestClient(server.app).post("/translate-text", json={
         "text": "Ndzi khohlola.\nNdza vabya.", "language": "ts"})
