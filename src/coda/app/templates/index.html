@@ -10393,9 +10393,13 @@
         if (buffer.trim()) yield JSON.parse(buffer);
       }
 
-      // Transcribe a recording on the server, its card showing the percent
-      // done, then the transcript, translated if not in English
-      async function readRecording(file) {
+      // Settles when the recordings added so far have been transcribed
+      let lastRecording = Promise.resolve();
+
+      // Transcribe a recording on the server, after those added before it, its
+      // card showing the percent done, then the transcript, translated if not
+      // in English
+      function readRecording(file) {
         const pending = {
           filename: file.name,
           audio: true,
@@ -10404,6 +10408,15 @@
         };
         pendingNotes.push(pending);
         renderNoteCards();
+        lastRecording = lastRecording.then(() =>
+          transcribeRecording(file, pending),
+        );
+        return lastRecording;
+      }
+
+      async function transcribeRecording(file, pending) {
+        // The case was closed while other recordings were transcribed
+        if (!pendingNotes.includes(pending)) return;
         let error = t("note.failed");
         try {
           const url = `/document-text?name=${encodeURIComponent(file.name)}`;
