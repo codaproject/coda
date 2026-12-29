@@ -297,7 +297,7 @@ CODA_DIALOGUE__TRANSCRIBER_BACKEND=whisper-livekit
 CODA_DIALOGUE__TRANSCRIBER_MODEL=coda-twi-turbo
 CODA_DIALOGUE__LANGUAGE=tw
 CODA_TRANSLATE__BACKEND=ctranslate2
-CODA_TRANSLATE__MODEL=nllb-1.3b-interviews
+CODA_TRANSLATE__MODEL=coda-nllb-1.3b
 ```
 
 Meta's MMS (`facebook/mms-1b-all`) covers languages that Whisper does not. As a

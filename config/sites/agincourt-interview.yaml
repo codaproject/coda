@@ -15,7 +15,7 @@ inference:
 
 translate:
   backend: ctranslate2
-  model: nllb-1.3b-interviews
+  model: coda-nllb-1.3b
 
 dialogue:
   language: ts
