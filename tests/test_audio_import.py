@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -37,9 +38,9 @@ def fake_import(monkeypatch):
     return translator, calls
 
 
-def post_audio(name="visit.m4a"):
+def post_audio(name="visit.m4a", **params):
     response = TestClient(server.app).post(
-        "/document-text", params={"name": name}, content=b"audio")
+        "/document-text", params={"name": name, **params}, content=b"audio")
     lines = [json.loads(line) for line in response.text.splitlines()]
     return response, lines
 
@@ -49,9 +50,11 @@ def test_english_audio_is_transcribed_with_progress(fake_import, monkeypatch):
     response, lines = post_audio()
     assert response.headers["content-type"] == "application/x-ndjson"
     assert lines[:-1] == [{"progress": 45}, {"progress": 90}]
-    assert lines[-1] == {"text": "Ndzi khohlola. Ndza vabya.",
-                         "original_text": None, "transcribed": True,
-                         "language": "en"}
+    assert lines[-1] == {
+        "text": "Ndzi khohlola. Ndza vabya.", "original_text": None,
+        "transcribed": True, "language": "en",
+        "transcriber_backend": server.current_transcriber_backend,
+        "transcriber_model": server.current_transcriber_model}
     assert fake_import[0].batches == []
     assert server.audio_importing is False
 
@@ -66,6 +69,61 @@ def test_other_languages_keep_both_texts(fake_import, monkeypatch):
     assert lines[-3:-1] == [{"progress": 95}, {"progress": 100}]
     assert lines[-1]["original_text"] == "Ndzi khohlola. Ndza vabya."
     assert lines[-1]["text"] == "EN(Ndzi khohlola.) EN(Ndza vabya.)"
+
+
+def test_recording_has_its_own_language(fake_import, monkeypatch):
+    monkeypatch.setattr(server, "current_language", "en")
+    monkeypatch.setattr(server, "recording_transcriber", lambda code: code)
+    monkeypatch.setattr(server, "recording_model",
+                        lambda code: ("faster-whisper", f"coda-{code}"))
+    result = post_audio(language="ts")[1][-1]
+    assert fake_import[1]["language"] == result["language"] == "ts"
+    assert result["text"] == "EN(Ndzi khohlola.) EN(Ndza vabya.)"
+    assert result["transcriber_model"] == "coda-ts"
+    assert server.current_language == "en"
+
+
+def test_recording_is_transcribed_by_the_model_of_its_language(monkeypatch):
+    live = SimpleNamespace(LANGUAGE_AT_BUILD=False)
+    monkeypatch.setattr(server, "transcriber", live)
+    monkeypatch.setattr(server, "current_language", "en")
+    monkeypatch.setattr(server, "current_transcriber_backend", "faster-whisper")
+    monkeypatch.setattr(server, "current_transcriber_model", "small")
+    monkeypatch.setattr(server, "create_transcriber", lambda *args: args)
+    dialogue = server.settings.dialogue
+    monkeypatch.setitem(dialogue, "transcriber_backend", "faster-whisper")
+    monkeypatch.setitem(dialogue, "transcriber_model", "small")
+    monkeypatch.setitem(dialogue, "language_transcribers", {})
+    assert server.recording_transcriber("en") is live
+    assert server.recording_transcriber("pt") is live
+    monkeypatch.setitem(dialogue, "language_transcribers",
+                        {"zu": {"model": "coda-zul-turbo"}})
+    assert server.recording_transcriber("pt") is live
+    assert server.recording_transcriber("zu") == \
+        ("faster-whisper", "coda-zul-turbo", "zu")
+    live.LANGUAGE_AT_BUILD = True
+    assert server.recording_transcriber("en") is live
+    assert server.recording_transcriber("pt") == \
+        ("faster-whisper", "small", "pt")
+
+
+def test_language_name_comes_from_the_backend_of_the_language(monkeypatch):
+    monkeypatch.setattr(server, "current_language", "bn")
+    monkeypatch.setattr(server, "current_transcriber_backend",
+                        "indic-conformer")
+    dialogue = server.settings.dialogue
+    monkeypatch.setitem(dialogue, "transcriber_backend", "faster-whisper")
+    monkeypatch.setitem(dialogue, "language_transcribers",
+                        {"bn": {"backend": "indic-conformer"}})
+    assert server.get_language_name("sw") == "Swahili"
+    assert server.get_language_name("bn") == "Bengali"
+
+
+async def test_languages_of_the_site_come_first(monkeypatch):
+    monkeypatch.setattr(server, "current_transcriber_backend", "faster-whisper")
+    monkeypatch.setitem(server.settings.dialogue, "language", "tw")
+    codes = [language["code"] for language in await server.get_languages()]
+    assert codes[:2] == ["en", "tw"] and len(codes) == len(set(codes)) > 50
 
 
 @pytest.mark.parametrize("error, transcript, code", [

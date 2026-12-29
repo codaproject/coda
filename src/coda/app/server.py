@@ -457,8 +457,10 @@ class ClinicalNote(BaseModel):
     original_text: str | None = None
     # Transcribed from an audio file
     transcribed: bool = False
-    # Language spoken, for a transcribed note
+    # Language spoken and speech model used, for a transcribed note
     language: str | None = None
+    transcriber_backend: str | None = None
+    transcriber_model: str | None = None
     # Whether ``text`` is still in that language
     translation_failed: bool = False
 
@@ -491,7 +493,8 @@ def parse_user(user: dict | None) -> dict:
 
 
 def get_language_name(code: str) -> str:
-    return get_transcriber_languages(current_transcriber_backend).get(code, code)
+    backend = recording_model(code)[0]
+    return get_transcriber_languages(backend).get(code, code)
 
 
 def create_grounder(grounder_name: str):
@@ -762,13 +765,11 @@ async def get_languages():
                 language, language)
     else:
         names = get_transcriber_languages(current_transcriber_backend)
-    # Return sorted by name, with English first
-    langs = [{"code": code, "name": name}
-             for code, name in sorted(names.items(), key=lambda x: x[1])]
-    # Move English to front
-    langs = ([l for l in langs if l["code"] == "en"]
-             + [l for l in langs if l["code"] != "en"])
-    return langs
+    # Sorted by name, with English and the profile's languages first
+    site = {settings.dialogue.language, *transcribers}
+    return [{"code": code, "name": name} for code, name in sorted(
+        names.items(),
+        key=lambda x: (x[0] != "en", x[0] not in site, x[1]))]
 
 
 @app.get("/run_info")
@@ -1505,9 +1506,31 @@ def _end_audio_import(_=None):
     audio_importing = False
 
 
-async def _import_audio(data: bytes, name: str):
-    """Transcribe an audio file, and translate it if the dialogue isn't in
-    English, yielding NDJSON lines: {"progress": percent} while it runs, then
+def recording_model(language):
+    """Return the transcriber backend and model for an imported recording."""
+    if language != current_language and settings.dialogue.language_transcribers:
+        return language_transcriber_with_model(language)
+    return current_transcriber_backend, current_transcriber_model
+
+
+def recording_transcriber(language):
+    """Return the transcriber for an imported recording in a language.
+
+    This is the live transcriber, unless the language needs another one,
+    which is then loaded for this recording only.
+    """
+    backend, model = recording_model(language)
+    same = (backend, model) == (current_transcriber_backend,
+                                current_transcriber_model)
+    if language == current_language or (
+            same and not transcriber.LANGUAGE_AT_BUILD):
+        return transcriber
+    return create_transcriber(backend, model, language)
+
+
+async def _import_audio(data: bytes, name: str, language: str):
+    """Transcribe an audio file, and translate it if it isn't in English,
+    yielding NDJSON lines: {"progress": percent} while it runs, then
     the result, or {"error": code}. If translation fails the result keeps the
     untranslated transcript and sets ``translation_failed``."""
     global audio_importing
@@ -1515,15 +1538,18 @@ async def _import_audio(data: bytes, name: str):
         yield _ndjson({"error": "busy"})
         return
     audio_importing = True
-    language = current_language
+    backend, model = recording_model(language)
     loop = asyncio.get_running_loop()
     updates: asyncio.Queue = asyncio.Queue()
 
     def progress(fraction):
         loop.call_soon_threadsafe(updates.put_nowait, fraction)
 
-    task = asyncio.ensure_future(asyncio.to_thread(
-        transcribe_audio, data, transcriber, language, progress))
+    def transcribe():
+        return transcribe_audio(data, recording_transcriber(language),
+                                language, progress)
+
+    task = asyncio.ensure_future(asyncio.to_thread(transcribe))
     task.add_done_callback(lambda _: updates.put_nowait(None))
     try:
         shown = 0
@@ -1549,7 +1575,9 @@ async def _import_audio(data: bytes, name: str):
             return
         text = " ".join(segments)
         result = {"text": text, "original_text": None,
-                  "transcribed": True, "language": language}
+                  "transcribed": True, "language": language,
+                  "transcriber_backend": backend,
+                  "transcriber_model": model}
         if language != "en":
             share = 1 - TRANSCRIBE_SHARE
             done = asyncio.Queue()
@@ -1599,18 +1627,21 @@ async def translate_corrected_text(req: TranslateRequest):
 
 
 @app.post("/document-text")
-async def read_document_text(request: Request, name: str):
+async def read_document_text(request: Request, name: str,
+                             language: str | None = None):
     """Return the text of a PDF or document image sent as the raw request
     body, given its file name, and whether it was read with OCR.
 
-    An audio file is transcribed instead, with an NDJSON reply, see
-    _import_audio.
+    An audio file is transcribed instead, in ``language`` or else the live
+    language, with an NDJSON reply, see _import_audio.
     """
     if is_audio(name):
         if _import_busy():
             raise HTTPException(status_code=409, detail="busy")
-        return StreamingResponse(_import_audio(await request.body(), name),
-                                 media_type="application/x-ndjson")
+        return StreamingResponse(
+            _import_audio(await request.body(), name,
+                          language or current_language),
+            media_type="application/x-ndjson")
     try:
         text, ocr = await asyncio.to_thread(document_text,
                                             await request.body(), name)

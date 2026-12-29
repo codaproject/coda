@@ -801,6 +801,16 @@
         background: var(--paper-elevated);
         border-bottom: 1px solid var(--border-warm);
       }
+      .note-editor select {
+        max-width: 320px;
+        padding: 8px 10px;
+        border: 1px solid var(--border-warm);
+        border-radius: 6px;
+        background: var(--paper);
+        color: var(--ink);
+        font: inherit;
+        font-size: 14px;
+      }
       .note-editor textarea {
         width: 100%;
         padding: 8px 10px;
@@ -3966,6 +3976,25 @@
         </button>
       </div>
 
+      <div class="note-editor" id="audioPanel" hidden>
+        <strong id="audioNames"></strong>
+        <label
+          class="note-editor-label"
+          for="audioLanguage"
+          data-i18n="note.audioLanguage"
+        >Language spoken in the recording</label>
+        <select id="audioLanguage"></select>
+        <div class="note-editor-actions">
+          <button id="audioCancelBtn" class="btn btn-ghost">
+            <span data-i18n="note.cancel">Cancel</span>
+          </button>
+          <button id="audioStartBtn" class="btn btn-ghost">
+            <i class="bi bi-mic"></i>
+            <span data-i18n="note.transcribe">Transcribe</span>
+          </button>
+        </div>
+      </div>
+
       <div class="note-editor" id="noteEditor" hidden>
         <label
           class="note-editor-label"
@@ -4721,6 +4750,8 @@
           "note.saveEdit": "Save changes",
           "note.ocrTitle": "Text read from the image by OCR. Tap to check or correct it.",
           "note.editTitle": "Tap to view or edit the text",
+          "note.audioLanguage": "Language spoken in the recording",
+          "note.transcribe": "Transcribe",
           "note.transcribing": "Transcribing…",
           "note.audioTag": "Audio",
           "note.audioTitle": "Transcribed from an audio recording. Tap to check or correct it.",
@@ -4956,6 +4987,8 @@
           "note.saveEdit": "Hifadhi mabadiliko",
           "note.ocrTitle": "Maandishi yamesomwa kutoka kwenye picha kwa OCR. Gusa ili kuyakagua au kuyasahihisha.",
           "note.editTitle": "Gusa ili kuona au kuhariri maandishi",
+          "note.audioLanguage": "Lugha inayozungumzwa katika rekodi",
+          "note.transcribe": "Nakili",
           "note.transcribing": "Inanakili…",
           "note.audioTag": "Sauti",
           "note.audioTitle": "Imenakiliwa kutoka kwenye rekodi ya sauti. Gusa ili kuikagua au kuisahihisha.",
@@ -5191,6 +5224,8 @@
           "note.saveEdit": "Enregistrer",
           "note.ocrTitle": "Texte lu sur l'image par OCR. Touchez pour le vérifier ou le corriger.",
           "note.editTitle": "Touchez pour voir ou modifier le texte",
+          "note.audioLanguage": "Langue parlée dans l'enregistrement",
+          "note.transcribe": "Transcrire",
           "note.transcribing": "Transcription en cours…",
           "note.audioTag": "Audio",
           "note.audioTitle": "Transcrit à partir d'un enregistrement audio. Touchez pour le vérifier ou le corriger.",
@@ -5429,6 +5464,8 @@
           "note.saveEdit": "حفظ التغييرات",
           "note.ocrTitle": "نص مقروء من الصورة بتقنية OCR. اضغط للتحقق منه أو تصحيحه.",
           "note.editTitle": "اضغط لعرض النص أو تعديله",
+          "note.audioLanguage": "اللغة المستخدمة في التسجيل",
+          "note.transcribe": "نسخ",
           "note.transcribing": "جارٍ النسخ…",
           "note.audioTag": "صوت",
           "note.audioTitle": "نص منسوخ من تسجيل صوتي. اضغط للتحقق منه أو تصحيحه.",
@@ -5659,6 +5696,8 @@
           "note.saveEdit": "পরিবর্তন সংরক্ষণ করুন",
           "note.ocrTitle": "ছবি থেকে OCR দিয়ে পড়া লেখা। যাচাই বা সংশোধন করতে ট্যাপ করুন।",
           "note.editTitle": "লেখা দেখতে বা সম্পাদনা করতে ট্যাপ করুন",
+          "note.audioLanguage": "রেকর্ডিংয়ে যে ভাষায় কথা বলা হয়েছে",
+          "note.transcribe": "প্রতিলিপি তৈরি করুন",
           "note.transcribing": "প্রতিলিপি তৈরি হচ্ছে…",
           "note.audioTag": "অডিও",
           "note.audioTitle": "অডিও রেকর্ডিং থেকে প্রতিলিপি করা। যাচাই বা সংশোধন করতে ট্যাপ করুন।",
@@ -5895,6 +5934,8 @@
           "note.saveEdit": "Guardar cambios",
           "note.ocrTitle": "Texto leído de la imagen con OCR. Toque para revisarlo o corregirlo.",
           "note.editTitle": "Toque para ver o editar el texto",
+          "note.audioLanguage": "Idioma hablado en la grabación",
+          "note.transcribe": "Transcribir",
           "note.transcribing": "Transcribiendo…",
           "note.audioTag": "Audio",
           "note.audioTitle": "Transcrito de una grabación de audio. Toque para revisarlo o corregirlo.",
@@ -6132,6 +6173,8 @@
           "note.saveEdit": "Hlayisa ku cinca",
           "note.ocrTitle": "Matsalwa lama hlayiweke eka xifaniso hi OCR. Khoma ku ma kambela kumbe ku ma lulamisa.",
           "note.editTitle": "Khoma ku vona kumbe ku lulamisa matsalwa",
+          "note.audioLanguage": "Ririmi leri vulavuriwaka eka rhekhodo",
+          "note.transcribe": "Tsala mbulavulo",
           "note.transcribing": "Ku tsala mbulavulo…",
           "note.audioTag": "Mpfumawulo",
           "note.audioTitle": "Mbulavulo wu tsariwile ku suka eka rhekhodo ya mpfumawulo. Khoma ku wu kambela kumbe ku wu lulamisa.",
@@ -6373,6 +6416,8 @@
           "note.ocrTitle":
             "Texto lido da imagem por OCR. Toque para conferir ou corrigir.",
           "note.editTitle": "Toque para ver ou editar o texto",
+          "note.audioLanguage": "Idioma falado na gravação",
+          "note.transcribe": "Transcrever",
           "note.transcribing": "Transcrevendo…",
           "note.audioTag": "Áudio",
           "note.audioTitle": "Transcrito de uma gravação de áudio. Toque para conferir ou corrigir.",
@@ -6685,14 +6730,18 @@
         sessionState = next;
         body.dataset.state = next;
         syncCaseSource();
-        // The idle documents panel holds the note cards and editor
+        // The idle documents panel holds the note cards and what opens
+        // below them
         if (body.dataset.documentsFirst === "true") {
           const strip = document.getElementById("noteStrip");
+          const audio = document.getElementById("audioPanel");
           const editor = document.getElementById("noteEditor");
           if (next === "idle") {
-            document.getElementById("idleDocsNotes").append(strip, editor);
+            document
+              .getElementById("idleDocsNotes")
+              .append(strip, audio, editor);
           } else {
-            document.getElementById("noteHome").after(strip, editor);
+            document.getElementById("noteHome").after(strip, audio, editor);
           }
         }
       }
@@ -9893,6 +9942,7 @@
         pendingNotes = [];
         renderNoteCards();
         typedNoteCount = 0;
+        closeAudioPanel();
         closeNoteEditor();
         caseNotes.innerHTML = "";
         transcriptText = "";
@@ -10106,6 +10156,8 @@
       // Documents being read, or that could not be, as
       // {filename, photo, error}, shown as cards after the read notes
       let pendingNotes = [];
+      // Recordings added but not yet started, until their language is chosen
+      let chosenRecordings = [];
       const noteBtn = document.getElementById("noteBtn");
       const noteInput = document.getElementById("noteInput");
       const noteStrip = document.getElementById("noteStrip");
@@ -10128,6 +10180,7 @@
         if (
           noteFiles.length ||
           pendingNotes.length ||
+          chosenRecordings.length ||
           evolution.some((snap) => snap.source === "clinical_note")
         ) {
           return "clinical_note";
@@ -10309,6 +10362,7 @@
       async function addNoteFiles(files) {
         if (!notesAllowed()) return;
         const reads = [];
+        const recordings = [];
         for (const file of files) {
           const name = file.name.toLowerCase();
           if (name.endsWith(".txt")) {
@@ -10316,7 +10370,7 @@
           } else if (/\.(pdf|png|jpe?g|webp)$/.test(name)) {
             reads.push(readDocument(file));
           } else if (/\.(wav|mp3|m4a|ogg)$/.test(name)) {
-            reads.push(readRecording(file));
+            recordings.push(file);
           } else {
             showStatus(
               `Skipped "${file.name}": not a text, PDF, image or audio file`,
@@ -10324,9 +10378,42 @@
             );
           }
         }
+        if (recordings.length) openAudioPanel(recordings);
         renderNoteCards();
         await Promise.all(reads);
       }
+
+      const audioPanel = document.getElementById("audioPanel");
+      const audioLanguage = document.getElementById("audioLanguage");
+
+      function openAudioPanel(files) {
+        if (audioPanel.hidden) {
+          audioLanguage.innerHTML = languageSelect.innerHTML;
+          audioLanguage.value = languageSelect.value;
+        }
+        chosenRecordings.push(...files);
+        document.getElementById("audioNames").textContent = chosenRecordings
+          .map((file) => file.name)
+          .join(", ");
+        audioPanel.hidden = false;
+        audioLanguage.focus();
+      }
+
+      function closeAudioPanel() {
+        chosenRecordings = [];
+        audioPanel.hidden = true;
+        renderNoteCards();
+      }
+
+      document
+        .getElementById("audioCancelBtn")
+        .addEventListener("click", closeAudioPanel);
+      document.getElementById("audioStartBtn").addEventListener("click", () => {
+        if (!notesAllowed()) return;
+        const files = chosenRecordings;
+        closeAudioPanel();
+        files.forEach((file) => readRecording(file, audioLanguage.value));
+      });
 
       // A note with the same name replaces the earlier one
       function addNote(note) {
@@ -10396,7 +10483,7 @@
       // Transcribe a recording on the server, after those added before it, its
       // card showing the percent done, then the transcript, translated if not
       // in English
-      function readRecording(file) {
+      function readRecording(file, language) {
         const pending = {
           filename: file.name,
           audio: true,
@@ -10406,17 +10493,18 @@
         pendingNotes.push(pending);
         renderNoteCards();
         lastRecording = lastRecording.then(() =>
-          transcribeRecording(file, pending),
+          transcribeRecording(file, language, pending),
         );
         return lastRecording;
       }
 
-      async function transcribeRecording(file, pending) {
+      async function transcribeRecording(file, language, pending) {
         // The case was closed while other recordings were transcribed
         if (!pendingNotes.includes(pending)) return;
         let error = t("note.failed");
         try {
-          const url = `/document-text?name=${encodeURIComponent(file.name)}`;
+          const query = new URLSearchParams({ name: file.name, language });
+          const url = `/document-text?${query}`;
           const resp = await fetch(url, { method: "POST", body: file });
           if (!resp.ok) {
             const data = await resp.json();
@@ -10433,14 +10521,7 @@
                 // Unless removed, or the case closed, while it was read
                 if (pendingNotes.includes(pending)) {
                   pendingNotes.splice(pendingNotes.indexOf(pending), 1);
-                  addNote({
-                    filename: file.name,
-                    text: item.text,
-                    original_text: item.original_text,
-                    transcribed: true,
-                    language: item.language,
-                    translation_failed: item.translation_failed,
-                  });
+                  addNote({ filename: file.name, ...item });
                 }
               }
             }
@@ -10450,6 +10531,12 @@
         }
         if (error) pending.error = error;
         renderNoteCards();
+      }
+
+      // Name of a language in the settings' list, or its code
+      function languageName(code) {
+        const option = [...languageSelect.options].find((o) => o.value === code);
+        return option ? option.textContent.split(" (")[0] : code;
       }
 
       // Tooltip of a read note's card
@@ -10475,6 +10562,7 @@
             `</i>${escapeHtml(n.filename)}` +
             (n.transcribed
               ? `<span class="note-card-tag">${escapeHtml(t("note.audioTag"))}` +
+                `${n.language ? ` · ${escapeHtml(languageName(n.language))}` : ""}` +
                 `</span>`
               : n.ocr
                 ? '<span class="note-card-tag">OCR</span>'
@@ -10503,7 +10591,8 @@
         );
         noteCards.innerHTML = read.concat(pending).join("");
         // Inference waits for the documents still being read
-        const reading = pendingNotes.some((p) => !p.error);
+        const reading =
+          chosenRecordings.length > 0 || pendingNotes.some((p) => !p.error);
         noteRunBtn.disabled = reading || notesRunning;
         noteRunBtn.classList.toggle("running", notesRunning);
         noteRunLabel.dataset.i18n = notesRunning
@@ -10525,6 +10614,11 @@
         // Another connection is recording the stored case on screen
         if (caseInProgress) {
           showStatus(t("continue.inUse"), "warning");
+          return;
+        }
+        // Infer again can be pressed while Run waits for documents
+        if (noteRunBtn.disabled) {
+          showStatus(t("note.waiting"), "warning");
           return;
         }
         notesRunning = true;

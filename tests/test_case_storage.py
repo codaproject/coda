@@ -923,7 +923,8 @@ def test_note_text_is_kept_only_when_stored(storage_dir, monkeypatch):
 
 TRANSCRIBED = {"filename": "visit.m4a", "text": "I have a cough.",
                "original_text": "Ndzi na xikhohlola.", "transcribed": True,
-               "language": "ts"}
+               "language": "ts", "transcriber_backend": "whisper-livekit",
+               "transcriber_model": "coda-tso-turbo"}
 
 
 def test_transcribed_note_keeps_its_original_only_when_stored(
@@ -940,8 +941,9 @@ def test_transcribed_note_keeps_its_original_only_when_stored(
     [record] = read_jsonl(with_text.case_dir / "inference.jsonl")
     assert record["notes"] == [TRANSCRIBED]
     [record] = read_jsonl(without_text.case_dir / "inference.jsonl")
-    assert record["notes"] == [{"filename": "visit.m4a", "transcribed": True,
-                                "language": "ts"}]
+    assert record["notes"] == [
+        {key: value for key, value in TRANSCRIBED.items()
+         if key not in ("text", "original_text")}]
 
 
 def test_untranslated_note_is_stored_as_such(storage_dir):

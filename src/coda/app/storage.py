@@ -65,10 +65,10 @@ def _stored_note(note: dict, keep_text) -> dict:
     stored = {"filename": note["filename"]}
     if note.get("transcribed"):
         stored["transcribed"] = True
-        if note.get("language"):
-            stored["language"] = note["language"]
-        if note.get("translation_failed"):
-            stored["translation_failed"] = True
+        for key in ("language", "transcriber_backend", "transcriber_model",
+                    "translation_failed"):
+            if note.get(key):
+                stored[key] = note[key]
     if keep_text:
         stored["text"] = note["text"]
         if note.get("original_text"):
@@ -297,9 +297,10 @@ class CaseRecorder:
     def write_inference(self, request: dict, result: dict, shown_at: float,
                         edit_id=None):
         """Append an inference result. One made from clinical notes keeps the
-        notes' filenames, whether and from which language each was
-        transcribed, and their text and original text if ``store.notes`` is
-        set. One made after a transcript edit keeps its ``edit_id``."""
+        notes' filenames, whether each was transcribed, from which language
+        and with which model, and their text and original text if
+        ``store.notes`` is set. One made after a transcript edit keeps its
+        ``edit_id``."""
         notes = request.get("clinical_notes")
         record = {
             "shown_at": shown_at,
