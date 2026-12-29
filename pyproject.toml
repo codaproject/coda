@@ -33,6 +33,8 @@ dependencies = [
     "websockets>=12.0",
     "openai-whisper>=20231117",
     "faster-whisper>=1.1.1",
+    # faster-whisper 1.2.1 can't open audio files with PyAV 19
+    "av<19",
     "whisperlivekit>=0.2,<0.3",
     # Runtime, tokenizer and model fetching for the local translation backends
     "ctranslate2>=4.0,<5",
