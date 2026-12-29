@@ -94,14 +94,19 @@ class FasterWhisperTranscriber(ChunkedTranscriber):
             self._sync_transcribe, file_path, language, task
         )
 
+    def transcribe_piece(self, audio, language):
+        result = self._sync_transcribe(audio, language, "transcribe")
+        return self._filter_segments(result, language)
+
     def _sync_transcribe(self, file_path: str, language: str, task: str):
         """Synchronous transcription returning a whisper-compatible dict."""
-        language, _ = decode_options(self.model_size, language)
+        language, condition = decode_options(self.model_size, language)
         segments, _info = self.model.transcribe(
             file_path,
             language=language,
             task=task,
             vad_filter=self.vad_filter,
+            condition_on_previous_text=condition,
         )
         seg_dicts = [
             {

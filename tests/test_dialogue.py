@@ -20,6 +20,7 @@ from coda.dialogue import (
     ChunkedTranscriber,
     TRANSCRIBER_BACKENDS,
     TranscriptEvent,
+    Transcriber,
     language_transcriber,
 )
 from coda.dialogue.faster_whisper import FasterWhisperTranscriber
@@ -32,6 +33,7 @@ from coda.dialogue.local_agreement import ContextASRProcessor, \
 from coda.dialogue import mms
 from coda.dialogue.mms import MMSTranscriber
 from coda.dialogue.openai_realtime import LinearResampler, OpenAITranscriber
+from coda.dialogue.util import SAMPLE_RATE, split_at_pauses
 from coda.dialogue.mlx_whisper import TEMPERATURES, best_decode, \
     decode_in_one_pass, limit_retries
 from coda.dialogue.whisper_livekit import WhisperLiveKitTranscriber, \
@@ -156,6 +158,72 @@ def _indic_conformer_without_model(decoding="ctc"):
     transcriber.decoding = decoding
     transcriber.model = lambda wav, language, dec: "জ্বর ছিল"
     return transcriber
+
+
+def _speech(seconds, pauses=()):
+    audio = np.full(seconds * SAMPLE_RATE, 0.5, dtype=np.float32)
+    for second in pauses:
+        audio[second * SAMPLE_RATE:(second + 1) * SAMPLE_RATE] = 0
+    return audio
+
+
+def test_recording_is_split_at_pauses():
+    audio = _speech(70, pauses=(20, 45))
+    pieces = split_at_pauses(audio, 28)
+    assert np.array_equal(np.concatenate(pieces), audio)
+    ends = np.cumsum([len(piece) for piece in pieces]) / SAMPLE_RATE
+    assert 20 <= ends[0] <= 21 and 45 <= ends[1] <= 46
+
+
+@pytest.mark.parametrize("seconds", [0, 1, 28, 29, 100])
+def test_recording_without_pauses_is_split_by_length(seconds):
+    audio = _speech(seconds)
+    pieces = split_at_pauses(audio, 28)
+    assert sum(map(len, pieces)) == len(audio)
+    assert all(len(piece) < 28.2 * SAMPLE_RATE for piece in pieces)
+
+
+def test_recording_is_transcribed_by_the_loaded_model(monkeypatch):
+    monkeypatch.setattr("coda.dialogue.has_speech", lambda piece: piece.any())
+    lengths, progress = [], []
+    transcriber = _indic_conformer_without_model()
+    transcriber.model = lambda wav, language, dec: \
+        lengths.append(wav.shape[1]) or f"{language}{len(lengths)}"
+    audio = np.concatenate([_speech(20), np.zeros(20 * SAMPLE_RATE,
+                                                  dtype=np.float32)])
+    texts = transcriber.transcribe_recording(audio, "bn", progress.append)
+    assert texts == [f"bn{i + 1}" for i in range(len(lengths))]
+    assert max(lengths) <= transcriber.MAX_PIECE_SEC * SAMPLE_RATE
+    # The silent end is not transcribed
+    assert len(texts) < len(progress) and progress[-1] == 1
+
+
+def test_whisper_livekit_transcribes_a_recording_as_it_does_live():
+    asr = SimpleNamespace(
+        transcribe=lambda audio: [" Ndzi", " khohlola."],
+        ts_words=lambda words: [SimpleNamespace(text=word) for word in words])
+    transcriber = object.__new__(WhisperLiveKitTranscriber)
+    transcriber._engine = SimpleNamespace(asr=asr)
+    assert transcriber.transcribe_piece(_speech(1), "ts") == "Ndzi khohlola."
+
+
+def test_faster_whisper_transcribes_a_recording_with_the_fine_tune_options():
+    calls = []
+    segment = SimpleNamespace(text=" Ndzi khohlola.", no_speech_prob=0,
+                              start=0, end=1)
+    transcriber = _faster_whisper_without_model()
+    transcriber.model_size, transcriber.vad_filter = "coda-tso-turbo", True
+    transcriber.model = SimpleNamespace(transcribe=lambda audio, **kwargs: (
+        calls.append(kwargs) or [segment], None))
+    assert transcriber.transcribe_piece(_speech(1), "ts") == "Ndzi khohlola."
+    assert calls[0]["language"] == "sw"
+    assert calls[0]["condition_on_previous_text"] is False
+
+
+def test_live_only_backends_do_not_transcribe_recordings(monkeypatch):
+    monkeypatch.setattr("coda.dialogue.has_speech", lambda piece: True)
+    with pytest.raises(NotImplementedError):
+        Transcriber().transcribe_recording(_speech(1))
 
 
 async def test_indic_conformer_transcribes_audio():

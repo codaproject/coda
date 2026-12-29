@@ -921,6 +921,57 @@ def test_note_text_is_kept_only_when_stored(storage_dir, monkeypatch):
     assert record["notes"] == [NOTE]
 
 
+TRANSCRIBED = {"filename": "visit.m4a", "text": "I have a cough.",
+               "original_text": "Ndzi na xikhohlola.", "transcribed": True,
+               "language": "ts", "transcriber_backend": "whisper-livekit",
+               "transcriber_model": "coda-tso-turbo"}
+
+
+def test_transcribed_note_keeps_its_original_only_when_stored(
+        storage_dir, monkeypatch):
+    with_text = CaseRecorder("bbbb0002", 0, {})
+    write_note_inference(with_text, [TRANSCRIBED])
+    with_text.close()
+    monkeypatch.setenv("CODA_STORAGE__STORE__NOTES", "false")
+    reload_settings()
+    without_text = CaseRecorder("aaaa0001", 0, {})
+    write_note_inference(without_text, [TRANSCRIBED])
+    without_text.close()
+
+    [record] = read_jsonl(with_text.case_dir / "inference.jsonl")
+    assert record["notes"] == [TRANSCRIBED]
+    [record] = read_jsonl(without_text.case_dir / "inference.jsonl")
+    assert record["notes"] == [
+        {key: value for key, value in TRANSCRIBED.items()
+         if key not in ("text", "original_text")}]
+
+
+def test_untranslated_note_is_stored_as_such(storage_dir):
+    note = {**TRANSCRIBED, "translation_failed": True}
+    recorder = CaseRecorder("cccc0003", 0, {})
+    write_note_inference(
+        recorder, [server.ClinicalNote(**note).model_dump()])
+    recorder.close()
+    [record] = read_jsonl(recorder.case_dir / "inference.jsonl")
+    assert record["notes"] == [note]
+
+
+async def test_inference_reads_only_the_english_of_notes(
+        storage_dir, offline_server, monkeypatch):
+    sent = []
+
+    async def fake_post(path, json):
+        sent.append(json["clinical_notes"])
+        return FakeResponse({"chunk_id": json["chunk_id"], "causes": {}})
+
+    monkeypatch.setattr(server, "inference_client",
+                        SimpleNamespace(post=fake_post))
+    result = await server.set_clinical_notes(
+        server.ClinicalNotesRequest(notes=[TRANSCRIBED]))
+    assert sent == [[{"filename": "visit.m4a", "text": "I have a cough."}]]
+    assert load_case(result["case_id"])["notes"] == [TRANSCRIBED]
+
+
 def test_cases_report_what_they_were_inferred_from(storage_dir, monkeypatch):
     monkeypatch.setenv("CODA_STORAGE__STORE__NOTES", "true")
     reload_settings()

@@ -24,8 +24,10 @@ attrs==26.1.0
     #   jsonlines
     #   jsonschema
     #   referencing
-av==19.0.2
-    # via faster-whisper
+av==18.1.1
+    # via
+    #   coda (pyproject.toml)
+    #   faster-whisper
 backports-zstd==1.8.0
     # via pystow
 beautifulsoup4==4.15.0

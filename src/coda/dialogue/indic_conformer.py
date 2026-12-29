@@ -36,6 +36,8 @@ class IndicConformerTranscriber(ChunkedTranscriber):
     # Decoding strategies
     MODELS = ("ctc", "rnnt")
     DEFAULT_MODEL = "ctc"
+    # The model skips words in longer audio
+    MAX_PIECE_SEC = 14
 
     @classmethod
     def create(cls, model=None):
@@ -65,6 +67,9 @@ class IndicConformerTranscriber(ChunkedTranscriber):
         if isinstance(result, (list, tuple)):
             result = result[0]
         return str(result).strip()
+
+    def transcribe_piece(self, audio, language):
+        return self._decode(torch.from_numpy(audio).unsqueeze(0), language)
 
     async def transcribe_audio(self, audio_data, sample_rate=16000,
                                language="en", task="transcribe"):

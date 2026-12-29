@@ -103,6 +103,9 @@ class MMSTranscriber(ChunkedTranscriber):
         self.mms = MMSModel(model,
                             self.normalize_language(language) or language)
 
+    def transcribe_piece(self, audio, language):
+        return " ".join(word for _, _, word in self.mms.words(audio))
+
     async def transcribe_audio(self, audio_data, sample_rate=16000,
                                language="en", task="transcribe"):
         # The language is fixed at build and MMS has no translate mode, so

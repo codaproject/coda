@@ -290,6 +290,14 @@ class WhisperLiveKitTranscriber(StreamingTranscriber):
                 keep_best_decode()
         _serialize_dtw()
 
+    def transcribe_piece(self, audio, language):
+        asr = self._engine.asr
+        # SimulStreaming only decodes live audio
+        if not hasattr(asr, "ts_words"):
+            raise NotImplementedError
+        return "".join(
+            word.text for word in asr.ts_words(asr.transcribe(audio))).strip()
+
     async def stream(self, audio: AsyncIterator[bytes], *,
                      language: str = "en",
                      task: str = "transcribe") -> AsyncIterator[TranscriptEvent]:
