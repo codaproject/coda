@@ -361,6 +361,8 @@ MALARIA = {"name": "Malaria", "identifiers": {"icd10": "B54"}, "score": 0.7}
 SEPSIS = {"name": "Sepsis", "identifiers": {"icd10": "A41.9"}, "score": 0.2}
 PROFILE = {"profile": {"age": {"value": 3, "unit": "years"},
                        "stillbirth": False}}
+NEW_CASE = {"case_id": "CODA-001", **PROFILE}
+NEW_CASE_REQUEST = {"metadata": NEW_CASE}
 
 
 def record_case(session_id: str, close: bool = True) -> CaseRecorder:
@@ -1205,7 +1207,7 @@ def test_metadata_edit_is_a_logged_revision(storage_dir):
 
 def test_new_case_is_listed_before_anything_is_recorded(storage_dir):
     response = TestClient(server.app).post(
-        "/cases", json={"metadata": PROFILE, "user": {"name": "Ana"}})
+        "/cases", json={"metadata": NEW_CASE, "user": {"name": "Ana"}})
 
     case_id = response.json()["case_id"]
     assert response.json()["revision"] == 1
@@ -1220,7 +1222,8 @@ def test_new_case_is_listed_before_anything_is_recorded(storage_dir):
 
 
 def test_recording_into_a_new_case_counts_only_the_recording(storage_dir):
-    case_id = TestClient(server.app).post("/cases", json={}).json()["case_id"]
+    case_id = TestClient(server.app).post("/cases", json=NEW_CASE_REQUEST) \
+        .json()["case_id"]
     created = (datetime.now() - timedelta(hours=1)).isoformat()
     edit_manifest(storage_dir / case_id, started_at=created, ended_at=created)
 
@@ -1238,7 +1241,8 @@ def test_recording_into_a_new_case_counts_only_the_recording(storage_dir):
 
 
 def test_new_case_stays_empty_when_nothing_is_recorded(storage_dir):
-    case_id = TestClient(server.app).post("/cases", json={}).json()["case_id"]
+    case_id = TestClient(server.app).post("/cases", json=NEW_CASE_REQUEST) \
+        .json()["case_id"]
     before = json.loads((storage_dir / case_id / "manifest.json").read_text())
 
     CaseRecorder("aaaa0001", 0, {}, case_id=case_id).close()
@@ -1259,9 +1263,10 @@ def test_new_case_refuses_a_taken_case_id(storage_dir):
         {"taken": True}
     assert client.post("/case-ids", json={"case_id": "CODA-002"}).json() == \
         {"taken": False}
-    assert client.post("/cases", json={}).status_code == 200
-    assert client.post("/cases", json={}).status_code == 200
-    assert len(list_cases()) == 3
+    assert client.post("/cases", json={}).status_code == 422
+    assert client.post("/cases", json={"metadata": {"case_id": " "}}) \
+        .status_code == 422
+    assert len(list_cases()) == 1
 
 
 def test_new_case_needs_storage():

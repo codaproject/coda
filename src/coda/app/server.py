@@ -1932,11 +1932,14 @@ class NewCaseRequest(BaseModel):
 @app.post("/cases")
 async def new_case(req: NewCaseRequest):
     """Store a new case with nothing recorded and return its ID and
-    revision. A case ID that a stored case already has is refused."""
+    revision. The case ID is required, and one that a stored case already
+    has is refused."""
     if not storage_enabled():
         raise HTTPException(status_code=404, detail="Storage is off")
     metadata = Metadata.from_dict(req.metadata).to_dict()
-    if metadata["case_id"] and _case_id_taken(metadata["case_id"]):
+    if not metadata["case_id"]:
+        raise HTTPException(status_code=422, detail="case_id is required")
+    if _case_id_taken(metadata["case_id"]):
         raise HTTPException(status_code=409, detail="taken")
     case_id = create_case(metadata, parse_user(req.user))
     return {"case_id": case_id, "revision": case_revision(case_id)}
