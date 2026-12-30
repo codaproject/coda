@@ -9514,7 +9514,7 @@
       function caseMetadata() {
         return {
           case_id: caseIdInput.value.trim() || null,
-          profile: readProfileInputs(),
+          profile: { ...caseProfile, ...readProfileInputs() },
         };
       }
 
