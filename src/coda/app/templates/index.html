@@ -9310,7 +9310,8 @@
         populateMicList();
 
         // Transition to result state if we captured anything worth reviewing
-        // (transcript OR inference). Only revert to idle on a truly empty session.
+        // (transcript OR inference) or continued a stored case, whose ID is
+        // shown disabled. Only revert to idle on a truly empty new session.
         const saving = started && save;
         if (saving) {
           lastDuration = Math.floor(activeMs() / 1000);
@@ -9321,7 +9322,7 @@
         const hasInference =
           latestCauses && Object.keys(latestCauses).length > 0;
         const hasTranscript = transcriptText.trim().length > 0;
-        if (hasInference || hasTranscript) {
+        if (hasInference || hasTranscript || caseIdInput.disabled) {
           if (hasInference && saving) finalizeSessionIfSaving();
           renderResultHero();
           setSessionState("result");
