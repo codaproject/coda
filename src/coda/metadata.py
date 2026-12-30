@@ -6,6 +6,7 @@ attributes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Optional
 
 # Days per age unit
@@ -65,14 +66,49 @@ def _measurement(value) -> Optional[float]:
     return float(value) if value > 0 else None
 
 
+def _text(value) -> Optional[str]:
+    """Return text without surrounding spaces, or None if blank or not text."""
+    return (value.strip() or None) if isinstance(value, str) else None
+
+
+def _date(value) -> Optional[str]:
+    """Return an ISO date (YYYY-MM-DD), or None if it is not one."""
+    try:
+        return date.fromisoformat(value).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _choice(value, choices) -> Optional[str]:
+    """Return the value if it is one of the choices, or None."""
+    return value if value in choices else None
+
+
 @dataclass
 class Profile:
     # One of COHORTS
     cohort: Optional[str] = None
     age: Optional[Age] = None
     stillbirth: bool = False
-    # ISO date, YYYY-MM-DD
+    # ID in a linked study, e.g. HDSS or CHAMPS
+    study_id: Optional[str] = None
+    other_id: Optional[str] = None
+    # e.g. national ID, household ID
+    other_id_type: Optional[str] = None
+    given_names: Optional[str] = None
+    surname: Optional[str] = None
+    # ISO dates, YYYY-MM-DD
+    date_of_birth: Optional[str] = None
     date_of_death: Optional[str] = None
+    date_of_admission: Optional[str] = None
+    residence: Optional[str] = None
+    # One of LOCATION_TYPES
+    residence_type: Optional[str] = None
+    # One of PLACES_OF_DEATH
+    place_of_death: Optional[str] = None
+    death_location: Optional[str] = None
+    # One of LOCATION_TYPES
+    death_location_type: Optional[str] = None
     # One of SEXES
     sex: Optional[str] = None
     # One of MANNERS_OF_DEATH
@@ -90,25 +126,32 @@ class Profile:
     MANNERS_OF_DEATH = ("disease", "accident", "self_harm", "assault",
                         "pending_investigation", "unknown")
     HIV_STATUSES = ("negative", "positive", "exposed", "unknown")
+    PLACES_OF_DEATH = ("hospital", "other_health_facility", "home", "on_route",
+                       "other", "unknown")
+    LOCATION_TYPES = ("province", "district", "sub_district", "village",
+                      "household")
     MEASUREMENTS = ("birth_weight_g", "weight_kg_admission", "weight_kg_death",
                     "muac_cm_admission", "muac_cm_death")
+    TEXTS = ("study_id", "other_id", "other_id_type", "given_names", "surname",
+             "residence", "death_location")
+    DATES = ("date_of_birth", "date_of_death", "date_of_admission")
+    CHOICES = {"cohort": COHORTS, "sex": SEXES,
+               "manner_of_death": MANNERS_OF_DEATH, "hiv_status": HIV_STATUSES,
+               "place_of_death": PLACES_OF_DEATH,
+               "residence_type": LOCATION_TYPES,
+               "death_location_type": LOCATION_TYPES}
 
     @classmethod
     def from_dict(cls, d: Optional[dict]) -> Optional["Profile"]:
         if not d:
             return None
-        sex = d.get("sex")
-        manner = d.get("manner_of_death")
-        hiv = d.get("hiv_status")
-        cohort = d.get("cohort")
         profile = cls(
-            cohort=cohort if cohort in cls.COHORTS else None,
             age=Age.from_dict(d.get("age")),
             stillbirth=bool(d.get("stillbirth", False)),
-            date_of_death=d.get("date_of_death") or None,
-            sex=sex if sex in cls.SEXES else None,
-            manner_of_death=manner if manner in cls.MANNERS_OF_DEATH else None,
-            hiv_status=hiv if hiv in cls.HIV_STATUSES else None,
+            **{name: _choice(d.get(name), choices)
+               for name, choices in cls.CHOICES.items()},
+            **{name: _text(d.get(name)) for name in cls.TEXTS},
+            **{name: _date(d.get(name)) for name in cls.DATES},
             **{name: _measurement(d.get(name)) for name in cls.MEASUREMENTS},
         )
         if profile == cls():
@@ -117,14 +160,10 @@ class Profile:
 
     def to_dict(self) -> dict:
         return {
-            "cohort": self.cohort,
             "age": self.age.to_dict() if self.age else None,
             "stillbirth": self.stillbirth,
-            "date_of_death": self.date_of_death,
-            "sex": self.sex,
-            "manner_of_death": self.manner_of_death,
-            "hiv_status": self.hiv_status,
-            **{name: getattr(self, name) for name in self.MEASUREMENTS},
+            **{name: getattr(self, name) for name in
+               (*self.CHOICES, *self.TEXTS, *self.DATES, *self.MEASUREMENTS)},
         }
 
 
@@ -137,7 +176,7 @@ class Metadata:
     def from_dict(cls, d: Optional[dict]) -> "Metadata":
         if not d:
             return cls()
-        return cls(case_id=d.get("case_id") or None,
+        return cls(case_id=_text(d.get("case_id")),
                    profile=Profile.from_dict(d.get("profile")))
 
     def to_dict(self) -> dict:

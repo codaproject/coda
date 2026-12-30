@@ -361,6 +361,8 @@ MALARIA = {"name": "Malaria", "identifiers": {"icd10": "B54"}, "score": 0.7}
 SEPSIS = {"name": "Sepsis", "identifiers": {"icd10": "A41.9"}, "score": 0.2}
 PROFILE = {"profile": {"age": {"value": 3, "unit": "years"},
                        "stillbirth": False}}
+NEW_CASE = {"case_id": "CODA-001", **PROFILE}
+NEW_CASE_REQUEST = {"metadata": NEW_CASE}
 
 
 def record_case(session_id: str, close: bool = True) -> CaseRecorder:
@@ -1201,6 +1203,74 @@ def test_metadata_edit_is_a_logged_revision(storage_dir):
     assert (edit["revision"], edit["kind"]) == (2, "metadata")
     assert edit["metadata"]["before"]["profile"]["age"]["value"] == 3
     assert edit["user"] == {"name": "Ana", "id": "7"}
+
+
+def test_new_case_is_listed_before_anything_is_recorded(storage_dir):
+    response = TestClient(server.app).post(
+        "/cases", json={"metadata": NEW_CASE, "user": {"name": "Ana"}})
+
+    case_id = response.json()["case_id"]
+    assert response.json()["revision"] == 1
+    [listed] = list_cases()
+    assert listed["case_id"] == case_id
+    assert listed["duration_s"] == 0
+    case = load_case(case_id)
+    assert case["metadata"]["profile"]["age"]["value"] == 3
+    assert case["user"]["name"] == "Ana"
+    assert [(r["revision"], r["kind"]) for r in case["revisions"]] == \
+        [(1, "created")]
+
+
+def test_recording_into_a_new_case_counts_only_the_recording(storage_dir):
+    case_id = TestClient(server.app).post("/cases", json=NEW_CASE_REQUEST) \
+        .json()["case_id"]
+    created = (datetime.now() - timedelta(hours=1)).isoformat()
+    edit_manifest(storage_dir / case_id, started_at=created, ended_at=created)
+
+    recorder = CaseRecorder("aaaa0001", 0, {}, case_id=case_id)
+    recorder.write_audio(b"\x00\x01")
+    recorder.write_chunk("c1", 1.0, "fever", [], {})
+    recorder.close()
+
+    case = load_case(case_id)
+    assert case["started_at"] == datetime.fromisoformat(created) \
+        .astimezone().isoformat()
+    assert case["duration_s"] == 0
+    assert [p["part"] for p in case["segments"]] == [0]
+    assert case["revision"] == 2
+
+
+def test_new_case_stays_empty_when_nothing_is_recorded(storage_dir):
+    case_id = TestClient(server.app).post("/cases", json=NEW_CASE_REQUEST) \
+        .json()["case_id"]
+    before = json.loads((storage_dir / case_id / "manifest.json").read_text())
+
+    CaseRecorder("aaaa0001", 0, {}, case_id=case_id).close()
+
+    after = json.loads((storage_dir / case_id / "manifest.json").read_text())
+    assert after["segments"] == after["pauses"] == []
+    assert after["ended_at"] == before["ended_at"]
+
+
+def test_new_case_refuses_a_taken_case_id(storage_dir):
+    client = TestClient(server.app)
+    created = client.post("/cases", json={"metadata": {"case_id": "CODA-001"}})
+    taken = client.post("/cases", json={"metadata": {"case_id": " coda-001"}})
+
+    assert created.status_code == 200
+    assert taken.status_code == 409
+    assert client.post("/case-ids", json={"case_id": "CODA-001"}).json() == \
+        {"taken": True}
+    assert client.post("/case-ids", json={"case_id": "CODA-002"}).json() == \
+        {"taken": False}
+    assert client.post("/cases", json={}).status_code == 422
+    assert client.post("/cases", json={"metadata": {"case_id": " "}}) \
+        .status_code == 422
+    assert len(list_cases()) == 1
+
+
+def test_new_case_needs_storage():
+    assert TestClient(server.app).post("/cases", json={}).status_code == 404
 
 
 def test_metadata_of_a_case_being_recorded_is_not_saved(storage_dir,

@@ -27,6 +27,12 @@ def test_empty():
     assert m.to_dict() == {"case_id": None, "profile": None}
 
 
+def test_case_id_is_trimmed_text():
+    assert Metadata.from_dict({"case_id": " CODA-001 "}).case_id == "CODA-001"
+    assert Metadata.from_dict({"case_id": "  "}).case_id is None
+    assert Metadata.from_dict({"case_id": 5}).case_id is None
+
+
 def test_age_roundtrip():
     m = Metadata.from_dict(
         {"profile": {"age": {"value": 6, "unit": "months"}, "stillbirth": False}}
@@ -86,3 +92,24 @@ def test_cohort():
     assert m.to_dict()["profile"]["cohort"] == "adult"
     m = Metadata.from_dict({"profile": {"cohort": "elderly"}})
     assert m.profile is None
+
+
+def test_subject_details_roundtrip():
+    d = {"study_id": "HDSS-12", "other_id": "8812", "other_id_type": "national",
+         "given_names": "Ana Maria", "surname": "Lopes",
+         "date_of_birth": "2025-01-02", "date_of_admission": "2026-03-10",
+         "residence": "Bushbuckridge", "residence_type": "district",
+         "place_of_death": "on_route", "death_location": "Agincourt",
+         "death_location_type": "village"}
+    profile = Metadata.from_dict({"profile": d}).to_dict()["profile"]
+    assert {k: profile[k] for k in d} == d
+
+
+def test_invalid_subject_details_dropped():
+    m = Metadata.from_dict(
+        {"profile": {"surname": "  ", "study_id": 12, "date_of_birth": "soon",
+                     "date_of_death": "2026-02-30", "place_of_death": "road",
+                     "residence_type": "city"}})
+    assert m.is_empty()
+    m = Metadata.from_dict({"profile": {"given_names": " Ana "}})
+    assert m.profile.given_names == "Ana"

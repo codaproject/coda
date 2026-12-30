@@ -31,9 +31,9 @@ from coda.app.documents import OcrUnavailable, UnreadableAudio, \
     document_text, is_audio, transcribe_audio
 from coda.app.pages import router as pages_router
 from coda.app.storage import CaseRecorder, case_audio_path, case_revision, \
-    case_sources, cases_browsable, cases_root, find_case, list_cases, \
-    load_case, save_metadata, storage_enabled, storage_keeps_audio, \
-    storage_keeps_notes
+    case_sources, cases_browsable, cases_root, create_case, find_case, \
+    list_cases, load_case, save_metadata, storage_enabled, \
+    storage_keeps_audio, storage_keeps_notes
 from coda.app.onboarding_notice import (
     load_onboarding_notice_html,
     render_onboarding_notice,
@@ -842,6 +842,12 @@ def _stored_case_ids() -> list[str]:
     return case_ids
 
 
+def _case_id_taken(case_id):
+    """Return whether a stored case already has the case ID."""
+    stored = {c.strip().lower() for c in _stored_case_ids()}
+    return case_id.strip().lower() in stored
+
+
 def _held_case_number_path():
     return cases_root() / "last_case_number"
 
@@ -885,8 +891,7 @@ async def hold_case_id(req: CaseIdRequest):
     match = CASE_NUMBER.fullmatch(case_id)
     if match:
         _hold_case_number(int(match[1]))
-    stored = {c.strip().lower() for c in _stored_case_ids()}
-    return {"taken": case_id.lower() in stored}
+    return {"taken": _case_id_taken(case_id)}
 
 
 @app.get("/transcriber_backends")
@@ -1917,6 +1922,27 @@ async def get_case(case_id: str, request: Request) -> dict:
     if case is None:
         raise HTTPException(status_code=404, detail="Unknown case")
     return {**case, "in_progress": case_id in _recording_case_ids()}
+
+
+class NewCaseRequest(BaseModel):
+    metadata: dict | None = None
+    user: dict | None = None
+
+
+@app.post("/cases")
+async def new_case(req: NewCaseRequest):
+    """Store a new case with nothing recorded and return its ID and
+    revision. The case ID is required, and one that a stored case already
+    has is refused."""
+    if not storage_enabled():
+        raise HTTPException(status_code=404, detail="Storage is off")
+    metadata = Metadata.from_dict(req.metadata).to_dict()
+    if not metadata["case_id"]:
+        raise HTTPException(status_code=422, detail="case_id is required")
+    if _case_id_taken(metadata["case_id"]):
+        raise HTTPException(status_code=409, detail="taken")
+    case_id = create_case(metadata, parse_user(req.user))
+    return {"case_id": case_id, "revision": case_revision(case_id)}
 
 
 class CaseMetadataRequest(BaseModel):
